@@ -2,9 +2,14 @@
   All SymPy identities PASS; max_U_P1=3.7749<=4, max_gate_P1=1.5000<=4, max_Hprop_P1=2.6963<=5
 === [2] Adversarial Checks: Lemmas 1.1, 1.2 & Theorem 1a/1b ===
   200/200 trials PASS; K/K_hat in [0.7098, 1.0000] subset [1/3, 1]; empirical TPM(N=256,k=64): E_err=4.809e-02 (t_eps=8 vs L_1a=585; rho=0.6974 > thr=0.00099), fid=0.940015 (opt=0.950091), ||psi||_1^2=63.48
-=== [2b] Proposition 1.4: Hypothesis-Satisfying Fixed-Point TPM Checks ===
-  Prop 1.4a (N=9000, k=8464, p=24b, L=57, stop=None): E_init-E0=1.280 -> E_hat-E0=0.3000 in [0, 1.2] PASS
-  Prop 1.4b (N=600, k=441, p=25b, L=28): fid_raw=1.000000, fid_nrm=1.000000 >= 0.28, ||v_hat||-1=3.67e-09 PASS
+=== [2b] Proposition 1.4: Rank-One Fixed-Point Rounding Checks (non-full-model) ===
+  Rank-1 rounding 1.4a (N=9000, k=8464, p=24b, L=57, stop=None): E_init-E0=1.280 -> E_hat-E0=0.3000 in [0, 1.2] PASS
+  Rank-1 rounding 1.4b (N=600, k=441, p=25b, L=28): fid_raw=1.000000, fid_nrm=1.000000 >= 0.28, ||v_hat||-1=3.67e-09 PASS
+=== [2c] Proposition 1.4: Full-Model Dyadic Pauli-List & Shift-Error Checks ===
+  Counterexample H=-2^(-n^2) sum Z_j (eps=alpha/2, delta_-=1/2, k=65536): n=4:p=37, n=6:p=56, n=8:p=84, n=16:p=276, n=64:p=4115
+  n=4 counterexample run (p=37b, p_H=30b, L=90, stop=None, shift_err=eps_H>0, matvec_err=2*eps_H): (E_hat-E0)/eps=0.2499 in [0, 1] PASS
+  Full-model 1.4a (n=14, N=16384, M=29, k=8649, L=57, p=20b, p_sqrt=22b, pH_rc=13b, nnz=30/2): E_hat-E0 in [4.3501, 4.3503] subset [0, 17.4003] PASS
+  Full-model 1.4b (n=16, N=65536, M=32, k=46851, L=297, p=35b, p_sqrt=39b, pH=27b, nnz=34, shift_err>0): fid_lb=0.999996 >= 0.50, ||v_hat||-1=1.20e-13 PASS
 === [3] Corollary 2.1: Weak-l_p Exponential Separation (p = 3/2) ===
   n= 16 (N=2^16): ||u||_1^2 in [3544.1, 4836.6], k_l1 >= 3.5441e+7 (ratio >= 3.1565e-9), k_CWZ_est >= 8.8603e+6 (ratio >= 7.8914e-10)
   n= 32 (N=2^32): ||u||_1^2 in [5.9404e+6, 7.9252e+6], k_l1 >= 5.9404e+10 (ratio >= 5.2908e-6), k_CWZ_est >= 1.4851e+10 (ratio >= 1.3227e-6)
@@ -29,13 +34,14 @@
   Exact yd^2=[14.0475, 14.0475] > yw^2=[12.5, 12.5]
   <psi|v_1> = 0 EXACTLY; <v_t|H|v_t> = 1 = E_1 for all t >= 1 (PASS)
 === [7] Theorem 3b: Biased-Clock Bounds & Concrete N=15 Toy Verification ===
-  T= 2: lam2(Lw)=2.9289e-01>=5.5556e-02, E0(b=1)=6.9444e-03>=1.7361e-03, gap=2.8595e-01>=2.0833e-02, yu_err/eps=0.1691<0.5, dt=1.963e-01, d=10289, log10(1/gsim)=20.97
-  T= 4: lam2(Lw)=7.6120e-02>=1.3889e-02, E0(b=1)=1.7361e-03>=4.3403e-04, gap=7.4384e-02>=5.2083e-03, yu_err/eps=0.1691<0.5, dt=9.817e-02, d=95711, log10(1/gsim)=25.01
-  T= 8: lam2(Lw)=1.9215e-02>=3.4722e-03, E0(b=1)=4.3403e-04>=1.0851e-04, gap=1.8781e-02>=1.3021e-03, yu_err/eps=0.1691<0.5, dt=4.909e-02, d=873949, log10(1/gsim)=29.04
-  T=16: lam2(Lw)=4.8153e-03>=8.6806e-04, E0(b=1)=1.0851e-04>=2.7127e-05, gap=4.7068e-03>=3.2552e-04, yu_err/eps=0.1691<0.5, dt=2.454e-02, d=7858953, log10(1/gsim)=33.06
-  T=32: lam2(Lw)=1.2045e-03>=2.1701e-04, E0(b=1)=2.7127e-05>=6.7817e-06, gap=1.1774e-03>=8.1380e-05, yu_err/eps=0.1691<0.5, dt=1.227e-02, d=69811995, log10(1/gsim)=37.06
+  T= 2: lam2(Lw)=2.9289e-01>=5.5556e-02, E0(b=1)=6.9444e-03>=1.7361e-03, gap=2.8595e-01>=2.0833e-02, yu_err/eps=0.1691<0.5, b_clk=57, dt=1.963e-01, d=13805, log10(1/gsim)=21.22
+  T= 4: lam2(Lw)=7.6120e-02>=1.3889e-02, E0(b=1)=1.7361e-03>=4.3403e-04, gap=7.4384e-02>=5.2083e-03, yu_err/eps=0.1691<0.5, b_clk=66, dt=9.817e-02, d=128355, log10(1/gsim)=25.27
+  T= 8: lam2(Lw)=1.9215e-02>=3.4722e-03, E0(b=1)=4.3403e-04>=1.0851e-04, gap=1.8781e-02>=1.3021e-03, yu_err/eps=0.1691<0.5, b_clk=75, dt=4.909e-02, d=1171255, log10(1/gsim)=29.30
+  T=16: lam2(Lw)=4.8153e-03>=8.6806e-04, E0(b=1)=1.0851e-04>=2.7127e-05, gap=4.7068e-03>=3.2552e-04, yu_err/eps=0.1691<0.5, b_clk=84, dt=2.454e-02, d=10526603, log10(1/gsim)=33.31
+  T=32: lam2(Lw)=1.2045e-03>=2.1701e-04, E0(b=1)=2.7127e-05>=6.7817e-06, gap=1.1774e-03>=8.1380e-05, yu_err/eps=0.1691<0.5, b_clk=93, dt=1.227e-02, d=93466727, log10(1/gsim)=37.31
   Step 4 arbitrary-vector q=<T|pi_w^perp> (1000 random complex vectors): PASS
-  Full 64-dim toy circuit (T=2, tau=1/50): E0(b=0)=-2.15e-17, E0(b=1)=6.941609e-03, gap(b=1)=2.858809e-01, conc=0.99958291, delta=2.114579e-04, SKQD(dt=pi/16,d=5753) max_p=1.2201e-03, Sylvester arb PASS
+  arb T=2 (alpha_ub=16, tau=2^-19, b_clk=57, eps_dyad=1/2048) Sylvester/SKQD check: PASS
+  Full 64-dim dyadic toy circuit (T=2, tau=1/50, M=15, b_clk=25, alpha=5.5141<16): E0(b=0)=1.39e-08, E0(b=1)=6.941596e-03, gap(b=1)=2.858809e-01, conc=0.99958292, delta=2.114575e-04, SKQD(dt=pi/16,d=7761) max_p=1.2202e-03, conc+other 5 props PASS (SKQD err promise certified at tau=2^-19, b_clk=57)
 === [8] Section 5: Ab Initio STO-3G Linear H_L Chains ===
   arb H_2 (R=1.4): E_HF=[-1.11671428, -1.11671427], E_FCI=[-1.13727591, -1.1372759], gap=[0.605467703, 0.605467704], delta_HF=[0.987295187, 0.987295188], ||Psi_0||_1^2=[1.22399464, 1.22399465]
   H_2 R=1.4: E0= -1.137276, gap=0.6055, d_HF=0.98730, ||psi||_0=   2, ||psi||_1^2=   1.224, M=  15, alpha=   2.70, k= 1: rho=1.0000, rho_hat=1.1063, l1/sqrt(k)=1.1063 (1.11x), thr_1a=3.68e-05, TPM_k=2 (t=3)
@@ -53,5 +59,5 @@
   H_8 R=3.0: E0= -3.944748, gap=0.0330, d_HF=0.46479, ||psi||_0=2468, ||psi||_1^2= 261.838, M=2913, alpha=  33.55, k=16: rho=0.8706, rho_hat=1.1508, l1/sqrt(k)=4.0454 (4.65x), thr_1a=2.03e-06
   H_8 R=4.0: E0= -3.776585, gap=0.0065, d_HF=0.16849, ||psi||_0=2468, ||psi||_1^2= 639.896, M=2913, alpha=  30.29, k=16: rho=0.9855, rho_hat=1.3352, l1/sqrt(k)=6.3240 (6.42x), thr_1a=1.36e-06
   Observed R=4.0 finite-size step ratios (L=2->4->6->8): ||Psi_0||_1^2 x[4.97, 7.26, 9.16], delta_HF x[0.640, 0.627, 0.619]
-SUMMARY_JSON {"problem": "PC-234", "claim_type": "partial_result", "status": "PASS", "symbolic": {"max_u_pauli_l1": 3.774886, "max_gate_pauli_l1": 1.5, "max_hprop_pauli_l1": 2.696327}, "lemmas_tpm": {"k_ratio_min": 0.709828, "k_ratio_max": 1.0, "tpm_demo_e_err": 0.04808872, "tpm_demo_t_eps": 8, "tpm_demo_L_1a": 585, "tpm_demo_rho": 0.697398, "tpm_demo_fid": 0.94001522, "tpm_demo_l1_sq": 63.4845}, "finite_precision_prop14": {"fp1a_p_bits": 24, "fp1a_L": 57, "fp1a_e_err": 0.3, "fp1b_p_bits": 25, "fp1b_L": 28, "fp1b_fid": 1.0}, "weak_lp_p1p5_k_wlp": 11227844616523163, "weak_l1_k_wl1": 2842684, "product_dimers_m1e6_beats_l1": true, "skqd_proj_max_random_ratio": 0.7488, "thm3a_tau_crit_interval": "[0.110981, 0.110982]", "thm3a_r_chosen": 2, "thm3b_toy_E0_b1": 0.0069416086, "thm3b_toy_gap_b1": 0.2858809172, "thm3b_toy_skqd_d": 5753, "h2_R1p4_E_fci_interval": "[-1.13727591, -1.1372759]", "h8_R4p0_l1_sq": 639.8962, "h8_R1p4_l1_sq": 11.9599}
+SUMMARY_JSON {"problem": "PC-234", "claim_type": "partial_result", "status": "PASS", "symbolic": {"max_u_pauli_l1": 3.774886, "max_gate_pauli_l1": 1.5, "max_hprop_pauli_l1": 2.696327}, "lemmas_tpm": {"k_ratio_min": 0.709828, "k_ratio_max": 1.0, "tpm_demo_e_err": 0.04808872, "tpm_demo_t_eps": 8, "tpm_demo_L_1a": 585, "tpm_demo_rho": 0.697398, "tpm_demo_fid": 0.94001522, "tpm_demo_l1_sq": 63.4845}, "prop14_rank1_rounding": {"fp1a_rank1_p_bits": 24, "fp1a_rank1_L": 57, "fp1a_rank1_e_err": 0.3, "fp1b_rank1_p_bits": 25, "fp1b_rank1_L": 28, "fp1b_rank1_fid": 1.0}, "prop14_full_model": {"ce_n64_p_frac": 4115, "ce_n4_p_frac": 37, "full14a_n": 14, "full14a_k": 8649, "full14a_p_bits": 20, "full14a_L": 57, "full14b_n": 16, "full14b_k": 46851, "full14b_p_bits": 35, "full14b_L": 297, "full14b_fid_lb": 0.999996}, "weak_lp_p1p5_k_wlp": 11227844616523163, "weak_l1_k_wl1": 2842684, "product_dimers_m1e6_beats_l1": true, "skqd_proj_max_random_ratio": 0.7488, "thm3a_tau_crit_interval": "[0.110981, 0.110982]", "thm3a_r_chosen": 2, "thm3b_arb_t2_b_clk": 57, "thm3b_toy_M_pauli": 15, "thm3b_toy_b_clk": 25, "thm3b_toy_E0_b1": 0.0069415961, "thm3b_toy_gap_b1": 0.2858809278, "thm3b_toy_skqd_d": 7761, "h2_R1p4_E_fci_interval": "[-1.13727591, -1.1372759]", "h8_R4p0_l1_sq": 639.8962, "h8_R1p4_l1_sq": 11.9599}
 ALL CHECKS PASSED: status = PASS

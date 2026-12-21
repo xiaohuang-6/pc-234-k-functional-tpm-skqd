@@ -7,8 +7,11 @@ Verifies:
      with q = <T|pi_w^perp> and computable SKQD timestep rounding).
   2. Adversarial checks of Lemma 1.1 (K-functional equivalence) and Lemma 1.2
      (cosine and tangent truncation inequalities), empirical heavy-tailed TPM
-     demo (with actual t_hit vs L_min), and end-to-end fixed-point dyadic
-     verification of Proposition 1.4 (finite-precision Theorems 1a and 1b).
+     demo (with actual t_hit vs L_min), [2b] rank-one fixed-point rounding
+     checks (nonqubit dims 9000, 600; NOT full finite-input-model tests), and
+     [2c] genuine full-model n-qubit dyadic Pauli-list verification (including
+     the H=-2^{-n^2} sum Z_j counterexample, recomputed-shift 2*eps_H matvec /
+     eps_H final shift-back errors, and k < 2^n sparse Pauli-list TPM runs).
   3. Corollary 2.1 (weak-l_p exponential separation between sufficient
      truncation widths) with certified flint.arb + outward-rounded Decimal intervals.
   4. Corollary 2.2 (extensive m-dimer product state: ||Psi||_1^2 vs K-functional
@@ -19,8 +22,10 @@ Verifies:
   6. Theorem 3a (exact Fraction/arb single-step TPM failure counterexample).
   7. Theorem 3b (biased-clock spectral gap, energy separation, concentration,
      arbitrary-vector q = <T|pi_w^perp> check, Perron-Frobenius overlap,
-     Pauli 1-norm bounds, computable SKQD timestep/simulation precision, and
-     full 64-dim toy Hamiltonian including Krylov-sampling probability check).
+     Pauli 1-norm bounds, uniform b_clk-bit dyadic perturbation budget for all
+     6 properties, computable SKQD timestep/simulation precision, arb T=2
+     b_clk=57 certification, and full 64-dim toy Hamiltonian converted to an
+     exact dyadic Pauli list including Krylov-sampling probability check).
   8. Section 5 (ab initio STO-3G linear H_L chains, L=2,4,6,8: exact RHF, JW
      Pauli 1-norm, exact FCI, ||Psi_0||_0, ||Psi_0||_1^2, K-functional rho(k)
      and rho_hat(k), and tested-grid TPM convergence with actual iteration
@@ -232,11 +237,24 @@ def verify_symbolic():
     assert flint.arb(24).sqrt() < flint.arb(5)
     assert Fraction(5, 8192) < Fraction(1, 800)
 
-    # Proposition 1.4 (finite-precision Theorem 1a & 1b inequalities)
+    # Proposition 1.4 (finite-precision Theorem 1a & 1b inequalities, rev-2 shift error)
     assert sp.simplify((1 - x / 4) * (1 + 3 * x / 8) - (1 + x / 16) - x * (2 - 3 * x) / 32) == 0
     # For x' = eps/(4*alpha) in (0, 1/2): 2 - 3*x' >= 1/2 > 0.
     assert sp.simplify((1 + x / 2 - x / 16) - (1 + 3 * x / 8) - x / 16) == 0
-    assert Fraction(1, 48) + Fraction(7, 96) + Fraction(1, 16) == Fraction(15, 96) < Fraction(1, 4)
+    # Matvec error budget with recomputed shift (2*eps_H <= eps_mv/4, eps_nrm <= 1/6):
+    assert Fraction(1, 3) + Fraction(1, 4) * Fraction(7, 6) + Fraction(1, 3) == Fraction(23, 24) < Fraction(1, 1)
+    # Part 1 IP + shift-back + optional output rounding budgets:
+    assert Fraction(1, 384) + Fraction(7, 768) + Fraction(1, 16) == Fraction(19, 256)
+    assert Fraction(1, 4) - Fraction(19, 256) - Fraction(1, 1024) == Fraction(179, 1024) > 0
+    assert Fraction(3, 4) + Fraction(19, 256) + Fraction(1, 1024) == Fraction(845, 1024) < 1
+    assert Fraction(1, 4) - Fraction(19, 256) - Fraction(1, 1024) - Fraction(1, 16) == Fraction(115, 1024) > 0
+    assert Fraction(3, 4) + Fraction(19, 256) + Fraction(1, 1024) + Fraction(1, 16) == Fraction(909, 1024) < 1
+    # Part 1 eps_mv simplification check: eps^2*delta_-/(256*alpha) < eps/128 < eps/16 (for eps < 2*alpha, delta_- <= 1)
+    assert Fraction(2, 256) == Fraction(1, 128) < Fraction(1, 16)
+    # Part 2 eps_nrm simplification check: 1/(1536*sqrt(2)) < 1/8
+    assert flint.arb(1) / (flint.arb(1536) * flint.arb(2).sqrt()) < flint.arb(1) / flint.arb(8)
+    # Part 2 optional energy evaluation shift-back bound: 1/8 + 1/3 + 7/6 = 13/8
+    assert Fraction(1, 8) + Fraction(1, 3) + Fraction(7, 6) == Fraction(13, 8)
     assert flint.arb(1) / flint.arb(2).sqrt() - flint.arb(1) / flint.arb(4) > flint.arb(1) / flint.arb(4)
     assert flint.arb(1) / flint.arb(2).sqrt() * (flint.arb(511) / flint.arb(512)) > flint.arb(1) / flint.arb(2)
     # 1 - rho^2 + rho <= 2 for rho in [0, 1/4] (in fact <= 1 + rho <= 5/4 < 2)
@@ -250,6 +268,13 @@ def verify_symbolic():
     lhs_c = 2 * ((xr + yr) ** 2 + (xi + yi) ** 2) + 2 * (yr ** 2 + yi ** 2) - (xr ** 2 + xi ** 2)
     rhs_c = (xr + 2 * yr) ** 2 + (xi + 2 * yi) ** 2
     assert sp.expand(lhs_c - rhs_c) == 0
+    # Theorem 3b Step 5 dyadic perturbation budget constants:
+    # sqrt(2)*3/16 < 1/3, (1 - 4*u/3)^2 >= 1 - 8*u/3 >= 1 - 3*u (for u in [0, 1/6]), 5/8192 < 1/1600
+    assert flint.arb(3) * flint.arb(2).sqrt() / flint.arb(16) < flint.arb(1) / flint.arb(3)
+    assert sp.expand((1 - 4 * u / 3) ** 2 - (1 - 8 * u / 3)) == 16 * u ** 2 / 9
+    assert Fraction(8, 3) < Fraction(3, 1)
+    assert Fraction(5, 8192) < Fraction(1, 1600)
+    assert Fraction(1, 400) < Fraction(1, 300) < Fraction(1, 144) - Fraction(1, 400)
     # Theorem 3b SKQD filter error: eps_KQD/Delta_- <= 1/256 => 2*sqrt(2 - 2*sqrt(1 - 1/256)) < 1/4
     te_max = flint.arb(2) - flint.arb(2) * (flint.arb(1) - flint.arb(1) / flint.arb(256)).sqrt()
     assert flint.arb(2) * te_max.sqrt() < flint.arb(1) / flint.arb(4)
@@ -560,9 +585,13 @@ def _fixed_point_tpm_run(psi_int, scale, alpha, lam_H, v0_int, k, L_max, tau_z_s
 
 
 def verify_finite_precision_prop14():
-    print("=== [2b] Proposition 1.4: Hypothesis-Satisfying Fixed-Point TPM Checks ===")
-    # (a) Theorem 1a finite-precision test with k < N satisfying ALL hypotheses!
-    # H = I - 2 |psi><psi|, alpha = 1, E_0 = -1, E_1 = +1, lam = 2, Delta = 2.
+    print("=== [2b] Proposition 1.4: Rank-One Fixed-Point Rounding Checks (non-full-model) ===")
+    # NOTE: Both tests below are rank-one fixed-point rounding checks ONLY (NOT full finite-input-model
+    # instances): they use nonqubit dimensions (N = 9000, 600), direct rank-one matvecs, and alpha = 1
+    # chosen from the operator norm rather than a Pauli coefficient sum. Full finite-input-model
+    # dyadic Pauli-list checks appear in [2c] below.
+    # (a) Rank-one rounding check for Theorem 1a finite-precision arithmetic with k < N.
+    # H = I - 2 |psi><psi|, alpha = 1 (operator norm), E_0 = -1, E_1 = +1, lam = 2, Delta = 2.
     # |psi> = sqrt(1 - tau^2)|0> + (tau / sqrt(N - 1)) sum_{j=1}^{N-1} |j>
     # v_0 = (3/5)|0> + (4/5)|1> => delta_Omega ~ 0.36 >= delta_- = 0.35, init E_err ~ 1.28 > eps = 1.2!
     alpha_a = 1.0
@@ -607,8 +636,8 @@ def verify_finite_precision_prop14():
     )
     assert -1.0 <= e_hat_a <= -1.0 + eps_a, f"Prop 1.4a failed: E_hat={e_hat_a} not in [-1, {-1+eps_a}]"
 
-    # (b) Theorem 1b finite-precision test with k < N satisfying ALL hypotheses!
-    # H = I - |psi><psi|, alpha = 1, E_0 = 0, E_1 = 1, lam = 1, Delta = 1, gamma_- = 1/2.
+    # (b) Rank-one rounding check for Theorem 1b finite-precision arithmetic with k < N.
+    # H = I - |psi><psi|, alpha = 1 (operator norm), E_0 = 0, E_1 = 1, lam = 1, Delta = 1, gamma_- = 1/2.
     alpha_b = 1.0
     lam_b = Fraction(1, 1)
     Delta_m_b = 1.0
@@ -649,17 +678,342 @@ def verify_finite_precision_prop14():
     fid_nrm = fid_raw / float(np.dot(vL_b_fl, vL_b_fl))
     assert fid_raw >= 1.0 - eta_b and fid_nrm >= 1.0 - eta_b
     assert abs(np.linalg.norm(vL_b_fl) - 1.0) <= eps_nrm_b
-    print(f"  Prop 1.4a (N={N_a}, k={k_a}, p={p_a}b, L={L_a}, stop={stop_a}): "
+    print(f"  Rank-1 rounding 1.4a (N={N_a}, k={k_a}, p={p_a}b, L={L_a}, stop={stop_a}): "
           f"E_init-E0={e_init_a:.3f} -> E_hat-E0={e_hat_a+1.0:.4f} in [0, {eps_a}] PASS")
-    print(f"  Prop 1.4b (N={N_b}, k={k_b}, p={p_b}b, L={L_b}): "
+    print(f"  Rank-1 rounding 1.4b (N={N_b}, k={k_b}, p={p_b}b, L={L_b}): "
           f"fid_raw={fid_raw:.6f}, fid_nrm={fid_nrm:.6f} >= {1.0-eta_b:.2f}, ||v_hat||-1={np.linalg.norm(vL_b_fl)-1.0:.2e} PASS")
     return {
-        "fp1a_p_bits": p_a,
-        "fp1a_L": L_a,
-        "fp1a_e_err": round(e_hat_a + 1.0, 6),
-        "fp1b_p_bits": p_b,
-        "fp1b_L": L_b,
-        "fp1b_fid": round(fid_nrm, 6),
+        "fp1a_rank1_p_bits": p_a,
+        "fp1a_rank1_L": L_a,
+        "fp1a_rank1_e_err": round(e_hat_a + 1.0, 6),
+        "fp1b_rank1_p_bits": p_b,
+        "fp1b_rank1_L": L_b,
+        "fp1b_rank1_fid": round(fid_nrm, 6),
+    }
+
+
+def _sparse_pauli_tpm_fixed_point(
+    paulis,
+    alpha_exact,
+    v0_dict,
+    k,
+    L_max,
+    tau_z_sq_int,
+    p_bits,
+    p_sqrt_bits,
+    recompute_shift=False,
+    h_hat_override=None,
+    p_H_override=None,
+    eps_H=None,
+    do_shift_eps=None,
+):
+    """Full-model fixed-point TPM using a sparse Pauli-list representation and coefficient-sum shift.
+
+    `paulis`: list of (z_mask, x_mask, h_frac) with exact dyadic real `h_frac` (real symmetric terms,
+    asserting (z_mask & x_mask) == 0). Coordinates of `v` and `y` are integers scaled by 2^p_bits;
+    normalization uses `math.isqrt` at precision 2^p_sqrt_bits.
+    """
+    M = len(paulis)
+    S = 1 << p_bits
+    q_extra = p_sqrt_bits - p_bits
+    assert q_extra >= 0
+
+    if h_hat_override is not None:
+        h_list = h_hat_override
+        p_H = p_H_override if p_H_override is not None else max(
+            0, max(hf.denominator.bit_length() - 1 for _, _, hf in h_list)
+        )
+        assert all(hf.denominator & (hf.denominator - 1) == 0 for _, _, hf in h_list)
+        S_H = 1 << p_H
+        h_ints = [(zm, xm, int(hf * S_H)) for zm, xm, hf in h_list]
+        alpha_hat_int = sum(abs(hi) for _, _, hi in h_ints) if recompute_shift else int(alpha_exact * S_H)
+        alpha_hat_frac = Fraction(alpha_hat_int, S_H)
+    elif recompute_shift:
+        assert eps_H is not None and eps_H > 0
+        p_H = p_H_override if p_H_override is not None else max(0, math.ceil(math.log2(float(M / eps_H))))
+        S_H = 1 << p_H
+        h_ints = [(zm, xm, _round_div_nearest_int(hf.numerator * S_H, hf.denominator)) for zm, xm, hf in paulis]
+        alpha_hat_int = sum(abs(hi) for _, _, hi in h_ints)
+        alpha_hat_frac = Fraction(alpha_hat_int, S_H)
+    else:
+        assert all(hf.denominator & (hf.denominator - 1) == 0 for _, _, hf in paulis)
+        p_H = max(0, max(hf.denominator.bit_length() - 1 for _, _, hf in paulis))
+        S_H = 1 << p_H
+        h_ints = [(zm, xm, int(hf * S_H)) for zm, xm, hf in paulis]
+        alpha_hat_int = sum(abs(hi) for _, _, hi in h_ints)
+        alpha_hat_frac = Fraction(alpha_hat_int, S_H)
+        assert alpha_hat_frac == alpha_exact
+
+    for zm, xm, _ in h_ints:
+        assert (zm & xm) == 0, "Expected real symmetric Pauli strings (no Y)"
+
+    v = dict(v0_dict)
+    best_r_num = None
+    early_stop_t = None
+    max_nnz = len(v)
+    for t in range(L_max):
+        y_acc = {}
+        for st, amp in v.items():
+            y_acc[st] = y_acc.get(st, 0) + alpha_hat_int * amp
+        for zm, xm, hi in h_ints:
+            if hi == 0:
+                continue
+            for st, amp in v.items():
+                tgt = st ^ xm
+                sgn = -1 if ((zm & st).bit_count() & 1) else 1
+                y_acc[tgt] = y_acc.get(tgt, 0) - hi * sgn * amp
+        y = {}
+        for st, val in y_acc.items():
+            rv = _round_div_nearest_int(val, S_H)
+            if rv != 0:
+                y[st] = rv
+        max_nnz = max(max_nnz, len(y))
+        r_num = 0
+        for st, amp in v.items():
+            yv = y.get(st, 0)
+            if yv:
+                r_num += amp * yv
+        if best_r_num is None or r_num > best_r_num:
+            best_r_num = r_num
+        if len(y) > k:
+            items = [(val * val, -st, st, val) for st, val in y.items()]
+            items.sort(reverse=True)
+            keep = items[:k]
+            z_map = {st: val for _, _, st, val in keep}
+            z_sq_int = sum(sq for sq, _, _, _ in keep)
+        else:
+            z_map = y
+            z_sq_int = sum(val * val for val in y.values())
+        if tau_z_sq_int is not None and z_sq_int < tau_z_sq_int:
+            early_stop_t = t
+            break
+        nrm_int = math.isqrt(z_sq_int << (2 * q_extra))
+        assert nrm_int > 0
+        num_scale = S << q_extra
+        new_v = {}
+        for st, val in z_map.items():
+            nv = _round_div_nearest_int(val * num_scale, nrm_int)
+            if nv != 0:
+                new_v[st] = nv
+        v = new_v
+    mu_hat = Fraction(best_r_num, S * S)
+    e_hat = alpha_hat_frac - mu_hat + (do_shift_eps / 4 if do_shift_eps is not None else Fraction(0, 1))
+    return v, e_hat, early_stop_t, max_nnz, p_H, alpha_hat_frac
+
+
+def verify_full_model_prop14():
+    print("=== [2c] Proposition 1.4: Full-Model Dyadic Pauli-List & Shift-Error Checks ===")
+    # (i) Reviewer counterexample: H = -2^{-n^2} sum_{j=0}^{n-1} Z_j, eps = alpha/2, delta_- = 1/2, k = 65536, S_0 = 1.
+    # Proves unrescaled fixed-point precision prescription requires p = Theta(n^2) fractional bits (NOT O(log n)).
+    ce_rows = []
+    for n in [4, 6, 8, 16, 64]:
+        M = n
+        k = 65536
+        S_max = k
+        alpha_log2 = math.log2(n) - n * n
+        eps_mv_log2 = alpha_log2 - 11.0  # eps = alpha/2, delta_- = 1/2 => eps_mv = alpha/2048
+        eps_nrm_log2 = -math.log2(12288.0)
+        p_frac = math.ceil(max(
+            math.log2(3.0 * math.sqrt(2.0 * (M + 1) * S_max)) - eps_mv_log2,
+            math.log2(2.0 * math.sqrt(2.0 * S_max)) - eps_nrm_log2,
+        ))
+        p_H = max(0, math.ceil(math.log2(M) - (eps_mv_log2 - 3.0)))
+        b_int = max(2, math.ceil(math.log2(3.0 * n * (2.0 ** (-n * n)) + 1.0)) + 1)
+        assert p_frac >= n * n + 11, f"Expected Omega(n^2) fractional bits, got {p_frac} for n={n}"
+        ce_rows.append({"n": n, "p_frac": p_frac, "p_H": p_H, "b_int": b_int})
+    print(f"  Counterexample H=-2^(-n^2) sum Z_j (eps=alpha/2, delta_-=1/2, k=65536): "
+          + ", ".join(f"n={r['n']}:p={r['p_frac']}" for r in ce_rows))
+
+    # Exact 2*eps_H matvec shift error and eps_H final shift-back error on n=4, 6 dyadic Pauli lists:
+    for n_sh in [4, 6]:
+        paulis_sh = [(1 << j, 0, Fraction(-1, 1 << (n_sh * n_sh))) for j in range(n_sh)]
+        alpha_sh = sum(abs(hf) for _, _, hf in paulis_sh)
+        eps_sh = alpha_sh / 2
+        eps_mv_sh = eps_sh * eps_sh * Fraction(1, 2) / (256 * alpha_sh)
+        eps_H_sh = eps_mv_sh / 8
+        # Choose exact dyadic perturbation delta_h = -eps_H / n_sh (or exact power-of-2 multiple <= eps_H/n_sh)
+        p_H_sh = max(0, math.ceil(math.log2(float(n_sh / eps_H_sh))))
+        dh_num = (eps_H_sh.numerator << p_H_sh) // (n_sh * eps_H_sh.denominator)
+        assert dh_num > 0
+        dh = Fraction(dh_num, 1 << p_H_sh)
+        actual_eps_H = dh * n_sh
+        assert actual_eps_H <= eps_H_sh
+        h_hat_sh = [(zm, xm, hf - dh) for zm, xm, hf in paulis_sh]
+        alpha_hat_sh = sum(abs(hf) for _, _, hf in h_hat_sh)
+        assert alpha_hat_sh - alpha_sh == actual_eps_H  # exact shift-back error = eps_H!
+        # Check exact diagonal eigenvalue shift of (alpha_hat I - H_hat) - (alpha I - H) on all 2^n basis states:
+        max_op_err = Fraction(0, 1)
+        for st in range(1 << n_sh):
+            z_sum = sum(-1 if ((st >> j) & 1) else 1 for j in range(n_sh))
+            e_orig = alpha_sh - Fraction(-1, 1 << (n_sh * n_sh)) * z_sum
+            e_pert = alpha_hat_sh - (Fraction(-1, 1 << (n_sh * n_sh)) - dh) * z_sum
+            diff = abs(e_pert - e_orig)
+            if diff > max_op_err:
+                max_op_err = diff
+            if st == 0:
+                assert e_pert - e_orig == 2 * actual_eps_H  # exact tight 2*eps_H on |0^n>!
+        assert max_op_err == 2 * actual_eps_H
+    # Run end-to-end fixed-point sparse Pauli-list TPM on n=4 counterexample with recomputed shift!
+    n_ce = 4
+    paulis_ce = [(1 << j, 0, Fraction(-1, 1 << (n_ce * n_ce))) for j in range(n_ce)]
+    alpha_ce = sum(abs(hf) for _, _, hf in paulis_ce)
+    eps_ce = alpha_ce / 2
+    delta_m_ce = Fraction(1, 2)
+    k_ce = 65536
+    Smax_ce = k_ce
+    L_ce = math.ceil(float(64 * alpha_ce / eps_ce) * math.log(float(1 / delta_m_ce))) + 1
+    eps_mv_ce = eps_ce * eps_ce * delta_m_ce / (256 * alpha_ce)
+    eps_nrm_ce = eps_mv_ce / (6 * alpha_ce)
+    eps_H_ce = eps_mv_ce / 8
+    tau_z_ce = float(eps_ce) * math.sqrt(float(delta_m_ce)) / (4.0 * math.sqrt((n_ce + 1) * Smax_ce))
+    p_ce = max(
+        math.ceil(math.log2(3.0 * math.sqrt(2.0 * (n_ce + 1) * Smax_ce) / float(eps_mv_ce))),
+        math.ceil(math.log2(2.0 * math.sqrt(2.0 * Smax_ce) / float(eps_nrm_ce))),
+    )
+    assert p_ce == 37
+    p_sqrt_ce = max(p_ce, math.ceil(math.log2(4.0 / (tau_z_ce * float(eps_nrm_ce)))))
+    p_H_ce = max(0, math.ceil(math.log2(float(n_ce / eps_H_ce))))
+    dh_ce = Fraction((eps_H_ce.numerator << p_H_ce) // (n_ce * eps_H_ce.denominator), 1 << p_H_ce)
+    h_hat_ce = [(zm, xm, hf - dh_ce) for zm, xm, hf in paulis_ce]
+    S_ce = 1 << p_ce
+    inv_sqrt2 = (flint.arb(1) / flint.arb(2)).sqrt()
+    inv_s2_int = _round_div_nearest_int(int(arf_to_fraction(inv_sqrt2.mid()).numerator * S_ce),
+                                        arf_to_fraction(inv_sqrt2.mid()).denominator)
+    v0_ce = {0: inv_s2_int, (1 << n_ce) - 1: inv_s2_int}
+    v0_err_ce = math.sqrt(2.0 * (inv_s2_int / S_ce - 1.0 / math.sqrt(2.0)) ** 2)
+    assert v0_err_ce <= float(eps_nrm_ce)
+    tau_z_sq_ce = math.ceil((tau_z_ce * S_ce) ** 2)
+    _, e_hat_ce, stop_ce, _, _, a_hat_ce = _sparse_pauli_tpm_fixed_point(
+        paulis_ce, alpha_ce, v0_ce, k_ce, L_ce, tau_z_sq_ce, p_ce, p_sqrt_ce,
+        recompute_shift=True, h_hat_override=h_hat_ce, p_H_override=p_H_ce, do_shift_eps=eps_ce,
+    )
+    assert -alpha_ce <= e_hat_ce <= -alpha_ce + eps_ce
+    assert a_hat_ce - alpha_ce == dh_ce * n_ce > 0
+    print(f"  n=4 counterexample run (p={p_ce}b, p_H={p_H_ce}b, L={L_ce}, stop={stop_ce}, shift_err=eps_H>0, "
+          f"matvec_err=2*eps_H): (E_hat-E0)/eps={float((e_hat_ce+alpha_ce)/eps_ce):.4f} in [0, 1] PASS")
+
+    # (ii) Full-model 1.4a: n=14 qubits (N=16384), interacting 3-local non-diagonal dyadic Pauli list, k=8649 < N.
+    n_a = 14
+    r_a = 16
+    paulis_a = [(1 << j, 0, Fraction(-1, 1)) for j in range(n_a)]
+    paulis_a.append((0b111, 0, Fraction(-1, 2)))
+    paulis_a.extend([(0, 1 << j, Fraction(-1, 1 << r_a)) for j in range(n_a)])
+    M_a = len(paulis_a)
+    alpha_a = sum(abs(hf) for _, _, hf in paulis_a)
+    V_a = Fraction(n_a, 1 << r_a)
+    # Exact ground-state tail bound via Davis-Kahan (Delta(H_diag) = 2, ||V|| <= V_a <= 1):
+    # sigma_1(psi)_2 <= V_a / (2 - V_a) <= V_a.
+    sigma1_a = V_a / (2 - V_a)
+    k_a = 8649
+    eps_a = Fraction(6, 5) * alpha_a  # < 2 * alpha_a
+    delta_m_a = Fraction(35, 100)
+    assert 1.0 / math.sqrt(k_a) + float(sigma1_a) <= math.sqrt(float(delta_m_a)) * float(eps_a) / (64.0 * float(alpha_a))
+    Smax_a = max(2, k_a)
+    L_a = math.ceil(float(64 * alpha_a / eps_a) * math.log(float(1 / delta_m_a))) + 1
+    eps_mv_a = eps_a * eps_a * delta_m_a / (256 * alpha_a)
+    eps_nrm_a = eps_mv_a / (6 * alpha_a)
+    eps_H_a = eps_mv_a / 8
+    tau_z_a = float(eps_a) * math.sqrt(float(delta_m_a)) / (4.0 * math.sqrt((M_a + 1) * Smax_a))
+    p_a = max(
+        math.ceil(math.log2(3.0 * math.sqrt(2.0 * (M_a + 1) * Smax_a) / float(eps_mv_a))),
+        math.ceil(math.log2(2.0 * math.sqrt(2.0 * Smax_a) / float(eps_nrm_a))),
+    )
+    p_sqrt_a = max(p_a, math.ceil(math.log2(4.0 / (tau_z_a * float(eps_nrm_a)))))
+    S_a = 1 << p_a
+    v0_a = {0: _round_div_nearest_int(3 * S_a, 5), (1 << n_a) - 1: _round_div_nearest_int(4 * S_a, 5)}
+    v0_err_a = math.sqrt((v0_a[0] / S_a - 0.6) ** 2 + (v0_a[(1 << n_a) - 1] / S_a - 0.8) ** 2)
+    assert v0_err_a <= float(eps_nrm_a)
+    # Initial overlap >= (0.6*(1-sigma1) - 0.8*sigma1)^2 >= delta_-; E_init - E_0 >= 18.56 > eps_a
+    ov_a_lb = 0.6 * math.sqrt(1.0 - float(sigma1_a) ** 2) - 0.8 * float(sigma1_a)
+    assert ov_a_lb * ov_a_lb >= float(delta_m_a)
+    E0_ub_a = Fraction(-29, 2)  # <0^14|H|0^14> = -14.5
+    E0_lb_a = E0_ub_a - V_a
+    assert (0.36 * (-14.5) + 0.64 * 14.5) - float(E0_ub_a) > float(eps_a)
+    tau_z_sq_a = math.ceil((tau_z_a * S_a) ** 2)
+    _, e_a_ex, stop_a_ex, nnz_a_ex, pH_a_ex, _ = _sparse_pauli_tpm_fixed_point(
+        paulis_a, alpha_a, v0_a, k_a, L_a, tau_z_sq_a, p_a, p_sqrt_a,
+        recompute_shift=False, do_shift_eps=eps_a,
+    )
+    _, e_a_rc, stop_a_rc, nnz_a_rc, pH_a_rc, ahat_a_rc = _sparse_pauli_tpm_fixed_point(
+        paulis_a, alpha_a, v0_a, k_a, L_a, tau_z_sq_a, p_a, p_sqrt_a,
+        recompute_shift=True, eps_H=eps_H_a, do_shift_eps=eps_a,
+    )
+    assert E0_ub_a <= e_a_ex <= E0_lb_a + eps_a
+    assert E0_ub_a <= e_a_rc <= E0_lb_a + eps_a
+    assert abs(ahat_a_rc - alpha_a) <= eps_H_a and ahat_a_rc != alpha_a
+    print(f"  Full-model 1.4a (n={n_a}, N={1<<n_a}, M={M_a}, k={k_a}, L={L_a}, p={p_a}b, p_sqrt={p_sqrt_a}b, "
+          f"pH_rc={pH_a_rc}b, nnz={nnz_a_ex}/{nnz_a_rc}): "
+          f"E_hat-E0 in [{float(e_a_rc - E0_ub_a):.4f}, {float(e_a_rc - E0_lb_a):.4f}] subset [0, {float(eps_a):.4f}] PASS")
+
+    # (iii) Full-model 1.4b: n=16 qubits (N=65536), non-diagonal dyadic Pauli list, k=46851 < N,
+    # target fidelity 1 - eta = 0.50 > init fidelity 0.36, recomputed shift with nonzero coeff rounding!
+    n_b = 16
+    r_b = 22
+    paulis_b = [(1 << j, 0, Fraction(-1, 1)) for j in range(n_b)]
+    paulis_b.extend([(0, 1 << j, Fraction(-1, 1 << r_b)) for j in range(n_b)])
+    M_b = len(paulis_b)
+    alpha_b = sum(abs(hf) for _, _, hf in paulis_b)
+    V_b = Fraction(n_b, 1 << r_b)
+    Delta_m_b = Fraction(2, 1) - 2 * V_b  # exact Weyl lower bound
+    gamma_m_b = Delta_m_b / (2 * alpha_b)
+    delta_m_b = Fraction(35, 100)
+    eta_b = Fraction(1, 2)
+    sigma1_b = V_b / (2 - V_b)
+    rho_thr_b = float(gamma_m_b / 2) * min(math.sqrt(float(delta_m_b)) / 4.0, math.sqrt(float(eta_b / 2)) / 3.0)
+    k_b = math.ceil((1.0 / (rho_thr_b - float(sigma1_b))) ** 2)
+    assert k_b < (1 << n_b)
+    assert 1.0 / math.sqrt(k_b) + float(sigma1_b) <= rho_thr_b
+    Smax_b = max(2, k_b)
+    L_b = math.ceil((8.0 / float(gamma_m_b)) * math.log(3.0 / math.sqrt(float(delta_m_b * eta_b / 2))))
+    eps_mv_b = float(Delta_m_b) * math.sqrt(float(delta_m_b)) / (512.0 * math.sqrt(2.0)) * float(gamma_m_b ** 2) * float(min(delta_m_b, eta_b))
+    eps_nrm_b = eps_mv_b / (6.0 * float(alpha_b))
+    assert eps_nrm_b < float(eta_b) / 8.0
+    eps_H_b = Fraction.from_float(eps_mv_b / 8.0).limit_denominator(10 ** 30)
+    tau_z_b = float(Delta_m_b) * math.sqrt(float(delta_m_b)) / (2.0 * math.sqrt((M_b + 1) * Smax_b))
+    p_b = max(
+        math.ceil(math.log2(3.0 * math.sqrt(2.0 * (M_b + 1) * Smax_b) / eps_mv_b)),
+        math.ceil(math.log2(2.0 * math.sqrt(2.0 * Smax_b) / eps_nrm_b)),
+    )
+    p_sqrt_b = max(p_b, math.ceil(math.log2(4.0 / (tau_z_b * eps_nrm_b))))
+    p_H_b = max(0, math.ceil(math.log2(float(M_b / eps_H_b))))
+    dh_b = Fraction((eps_H_b.numerator << p_H_b) // (M_b * eps_H_b.denominator), 1 << p_H_b)
+    assert dh_b > 0 and dh_b * M_b <= eps_H_b
+    h_hat_b = [(zm, xm, hf - dh_b) for zm, xm, hf in paulis_b]
+    S_b = 1 << p_b
+    v0_b = {0: _round_div_nearest_int(3 * S_b, 5), (1 << n_b) - 1: _round_div_nearest_int(4 * S_b, 5)}
+    v0_err_b = math.sqrt((v0_b[0] / S_b - 0.6) ** 2 + (v0_b[(1 << n_b) - 1] / S_b - 0.8) ** 2)
+    assert v0_err_b <= eps_nrm_b
+    ov_b_lb = 0.6 * math.sqrt(1.0 - float(sigma1_b) ** 2) - 0.8 * float(sigma1_b)
+    assert ov_b_lb * ov_b_lb >= float(delta_m_b)
+    tau_z_sq_b = math.ceil((tau_z_b * S_b) ** 2)
+    vL_b, _, stop_b, nnz_b, _, ahat_b = _sparse_pauli_tpm_fixed_point(
+        paulis_b, alpha_b, v0_b, k_b, L_b, tau_z_sq_b, p_b, p_sqrt_b,
+        recompute_shift=True, h_hat_override=h_hat_b, p_H_override=p_H_b,
+    )
+    assert stop_b is None
+    assert ahat_b - alpha_b == dh_b * M_b > 0
+    c0_fl = vL_b.get(0, 0) / S_b
+    nrm_fl = math.sqrt(sum((val / S_b) ** 2 for val in vL_b.values()))
+    ov_final_lb = abs(c0_fl) * math.sqrt(1.0 - float(sigma1_b) ** 2) - nrm_fl * float(sigma1_b)
+    fid_raw_lb = ov_final_lb * ov_final_lb
+    fid_nrm_lb = (ov_final_lb / nrm_fl) ** 2
+    assert fid_raw_lb >= 1.0 - float(eta_b) and fid_nrm_lb >= 1.0 - float(eta_b)
+    assert abs(nrm_fl - 1.0) <= eps_nrm_b
+    print(f"  Full-model 1.4b (n={n_b}, N={1<<n_b}, M={M_b}, k={k_b}, L={L_b}, p={p_b}b, p_sqrt={p_sqrt_b}b, "
+          f"pH={p_H_b}b, nnz={nnz_b}, shift_err>0): fid_lb={fid_raw_lb:.6f} >= {1-float(eta_b):.2f}, "
+          f"||v_hat||-1={nrm_fl-1.0:.2e} PASS")
+    return {
+        "ce_n64_p_frac": ce_rows[-1]["p_frac"],
+        "ce_n4_p_frac": p_ce,
+        "full14a_n": n_a,
+        "full14a_k": k_a,
+        "full14a_p_bits": p_a,
+        "full14a_L": L_a,
+        "full14b_n": n_b,
+        "full14b_k": k_b,
+        "full14b_p_bits": p_b,
+        "full14b_L": L_b,
+        "full14b_fid_lb": round(fid_raw_lb, 6),
     }
 
 
@@ -990,10 +1344,19 @@ def verify_thm3b_clock_and_toy():
     clock_rows = []
     for T in [2, 4, 8, 16, 32]:
         alpha_ub = 8 * T
-        tau = 1.0 / (8192.0 * T * T * alpha_ub)
+        M_ub = 37 * alpha_ub
+        tau_inv = 8192 * T * T * alpha_ub
+        tau = 1.0 / tau_inv
         wT = math.sqrt(T) / tau
         gamma_bit = 1.0 / (36.0 * T * T)
         eps = 1.0 / (400.0 * T * T)
+        b_clk = math.ceil(math.log2(128 * T * T * M_ub * tau_inv * tau_inv))
+        eta_pert_q = Fraction(M_ub, 1 << b_clk)
+        assert eta_pert_q <= Fraction(1, 128 * T * T * tau_inv * tau_inv)
+        assert Fraction(1, 12 * T * T) - 2 * eta_pert_q > Fraction(1, 16 * T * T)
+        assert Fraction(1, 144 * T * T) - 2 * eta_pert_q > Fraction(1, 150 * T * T) > Fraction(1, 200 * T * T)
+        eps_dyad_q = Fraction(1, 1 << math.ceil(math.log2(400 * T * T)))
+        assert Fraction(1, 800 * T * T) < eps_dyad_q <= Fraction(1, 400 * T * T)
         Lw = biased_clock_matrix(T, wT)
         ev0 = la.eigvalsh(Lw)
         assert abs(ev0[0]) < 1e-12
@@ -1031,7 +1394,7 @@ def verify_thm3b_clock_and_toy():
         assert yu_err < 0.5 * eps
         # Check computable SKQD timestep dt = pi / alpha_ub and simulation precision gamma_sim
         delta_m = (tau * tau) / (2.0 * T)
-        Delta_m = 1.0 / (12.0 * T * T)
+        Delta_m = 1.0 / (16.0 * T * T)  # Delta_-^{dyad} = 2^{-ceil(log2(16*T^2))} = 1/(16*T^2) for power-of-two T
         dt_skqd = math.pi / alpha_ub
         d_skqd = 2 * math.ceil(
             math.log(2048.0 * alpha_ub / (delta_m * Delta_m)) / (2.0 * math.log(1.0 + math.pi * Delta_m / alpha_ub))
@@ -1049,12 +1412,13 @@ def verify_thm3b_clock_and_toy():
             "E0_bit1": f"{E0_b1:.6e}",
             "gap_bit1": f"{gap_b1:.6e}",
             "yu_err_over_eps": f"{yu_err / eps:.4f}",
+            "b_clk": b_clk,
             "dt_skqd": f"{dt_skqd:.4e}",
             "d_skqd": d_skqd,
             "log10_inv_gamma_sim": round(math.log10(1.0 / gamma_sim), 2),
         })
         print(f"  T={T:2d}: lam2(Lw)={lam2_Lw:.4e}>={lam2_lb:.4e}, E0(b=1)={E0_b1:.4e}>={1/(144*T*T):.4e}, "
-              f"gap={gap_b1:.4e}>={1/(12*T*T):.4e}, yu_err/eps={yu_err/eps:.4f}<0.5, "
+              f"gap={gap_b1:.4e}>={1/(12*T*T):.4e}, yu_err/eps={yu_err/eps:.4f}<0.5, b_clk={b_clk}, "
               f"dt={dt_skqd:.3e}, d={d_skqd}, log10(1/gsim)={math.log10(1.0/gamma_sim):.2f}")
 
     # Adversarial check of Step 4 arbitrary-vector terminal-amplitude lower bound
@@ -1167,56 +1531,161 @@ def verify_thm3b_clock_and_toy():
     assert abs(gs1[idx_c(0b11, z_star)]) ** 2 >= 1.0 - 3.0 * tau_toy ** 2 - 1e-12
     assert abs(gs1[idx_c(0b00, 0)]) ** 2 >= (tau_toy ** 2) / (2.0 * T) - 1e-12
 
-    # Also certify L_w for T=2, tau=1/50 in flint.arb!
+    # Certify exact Theorem 3b regime (T=2, alpha_ub=16, tau=2^{-19}, b_clk=57) in flint.arb!
     fl_T = flint.arb(2)
-    fl_tau = flint.arb(1) / flint.arb(50)
+    tau_inv_t2 = 8192 * 4 * 16
+    M_ub_t2 = 37 * 16
+    b_clk_t2 = math.ceil(math.log2(128 * 4 * M_ub_t2 * tau_inv_t2 * tau_inv_t2))
+    assert b_clk_t2 == 57
+    fl_tau = flint.arb(1) / flint.arb(tau_inv_t2)
     fl_wT = fl_T.sqrt() / fl_tau
-    fl_p = fl_wT ** 2 / (1 + fl_wT ** 2)
-    fl_q = 1 / (1 + fl_wT ** 2)
-    fl_r = fl_wT / (1 + fl_wT ** 2)
+    fl_p = (fl_wT * fl_wT) / (1 + fl_wT * fl_wT)
+    fl_q = 1 / (1 + fl_wT * fl_wT)
+    fl_r = fl_wT / (1 + fl_wT * fl_wT)
     fl_gam = flint.arb(1) / flint.arb(144)
-    fl_L1 = flint.arb_mat([
-        [flint.arb("0.5"), flint.arb("-0.5"), flint.arb(0)],
-        [flint.arb("-0.5"), flint.arb("0.5") + fl_p, -fl_r],
-        [flint.arb(0), -fl_r, fl_q + fl_gam],
-    ])
-    # Verify exact characteristic lower bound via PSD shift: L1 - (1/576) I is PSD (Sylvester criterion!)
-    fl_shift = fl_L1 - (flint.arb(1) / flint.arb(576)) * flint.arb_mat(3, 3, [1, 0, 0, 0, 1, 0, 0, 0, 1])
-    d1 = fl_shift[0, 0]
-    d2 = fl_shift[0, 0] * fl_shift[1, 1] - fl_shift[0, 1] * fl_shift[1, 0]
-    d3 = fl_shift.det()
-    assert d1 > 0 and d2 > 0 and d3 > 0, "Sylvester PSD check failed"
 
-    # Verify Krylov sampling lower bound on the 64-dim toy circuit (bit_1(p)=1) using
-    # computable W_toy = 16 >= ||H1_toy||_op and dt_toy = pi / W_toy.
+    def rnd_arb_dyad(x_arb, b):
+        qf = arf_to_fraction(x_arb.mid())
+        S = 1 << b
+        out = Fraction(_round_div_nearest_int(qf.numerator * S, qf.denominator), S)
+        assert abs(out - qf) <= Fraction(1, 1 << b)
+        return flint.arb(out.numerator) / flint.arb(out.denominator)
+
+    fl_p_d, fl_q_d, fl_r_d, fl_gam_d = [rnd_arb_dyad(v, b_clk_t2) for v in (fl_p, fl_q, fl_r, fl_gam)]
+    fl_L1_d = flint.arb_mat([
+        [flint.arb("0.5"), flint.arb("-0.5"), flint.arb(0)],
+        [flint.arb("-0.5"), flint.arb("0.5") + fl_p_d, -fl_r_d],
+        [flint.arb(0), -fl_r_d, fl_q_d + fl_gam_d],
+    ])
+    eta_t2 = flint.arb(M_ub_t2) / flint.arb(1 << b_clk_t2)
+    eps_dyad_t2 = flint.arb(1) / flint.arb(1 << math.ceil(math.log2(400 * 4)))
+    # Sylvester PSD check: L1_d - (1/(150*T^2)) I is strictly positive definite (E0_d(b=1) > 1/600)
+    fl_shift = fl_L1_d - (flint.arb(1) / flint.arb(600)) * flint.arb_mat(3, 3, [1, 0, 0, 0, 1, 0, 0, 0, 1])
+    assert fl_shift[0, 0] > 0
+    assert (fl_shift[0, 0] * fl_shift[1, 1] - fl_shift[0, 1] * fl_shift[1, 0]) > 0
+    assert fl_shift.det() > 0
+    assert (flint.arb(1) / flint.arb(600)) - eta_t2 > 2 * eps_dyad_t2
+    # Check SKQD error promise with exact perturbation bound alpha_1 >= 1 - 3*tau^2
+    oms_t2 = (3 * fl_tau * fl_tau) / (1 + (1 - 3 * fl_tau * fl_tau).sqrt())
+    assert flint.arb(8).sqrt() * flint.arb(16) * oms_t2.sqrt() < eps_dyad_t2 / 2
+
+    # Full 64-dim toy circuit converted to an EXPLICIT 6-qubit Pauli list and uniformly rounded
+    # to b_clk_toy fractional bits in exact Fraction arithmetic, verifying ALL 6 properties + SKQD!
+    def kron_pauli(plist):
+        mat = np.array([[1.0]], dtype=complex)
+        for ch in plist:
+            mat = np.kron(mat, {"I": I2, "X": X_mat, "Y": np.array([[0, -1j], [1j, 0]], dtype=complex),
+                                "Z": np.array([[1, 0], [0, -1]], dtype=complex)}[ch])
+        return mat
+
+    # Exact Pauli dictionaries for H0_toy and H1_toy (qubits: 0=clk0, 1=clk1, 2=q0, 3=q1, 4=q2, 5=q3)
+    def add_pauli_term(d, pstr, coeff):
+        d[pstr] = d.get(pstr, 0.0) + coeff
+
+    def build_toy_paulis(include_bit):
+        pd = {}
+        # H_clk = |01><01|_{0,1} = 1/4(I+Z0)(I-Z1)
+        for s0, c0 in [("I", 0.5), ("Z", 0.5)]:
+            for s1, c1 in [("I", 0.5), ("Z", -0.5)]:
+                add_pauli_term(pd, s0 + s1 + "IIII", c0 * c1)
+        # H_prop,1 = 1/2 (|00><00| + |10><10| - |10><00| X2 - |00><10| X2)
+        for s1, c1 in [("I", 0.5), ("Z", 0.5)]:
+            add_pauli_term(pd, "I" + s1 + "IIII", 0.5 * c1)
+            add_pauli_term(pd, "X" + s1 + "IIXI", -0.5 * c1)
+        # H_prop,2 = p_c |10><10| + q_c |11><11| - r_c (|11><10| X3 + |10><11| X3)
+        for s0, c0 in [("I", 0.5), ("Z", -0.5)]:
+            for s1, c1 in [("I", 0.5), ("Z", 0.5)]:
+                add_pauli_term(pd, s0 + s1 + "IIII", p_c * c0 * c1)
+            for s1, c1 in [("I", 0.5), ("Z", -0.5)]:
+                add_pauli_term(pd, s0 + s1 + "IIII", q_c * c0 * c1)
+            add_pauli_term(pd, s0 + "XIIIX", -r_c * c0)
+        # H_ver_anc: z_star = 0011 => penalize q0=1, q1=1, q2=0, q3=0 when clk1=1
+        for q_idx, z_sgn in [(2, -0.5), (3, -0.5), (4, 0.5), (5, 0.5)]:
+            for s1, c1 in [("I", 0.5), ("Z", -0.5)]:
+                for sq, cq in [("I", 0.5), ("Z", z_sgn)]:
+                    chars = ["I"] * 6
+                    chars[1] = s1
+                    chars[q_idx] = sq
+                    add_pauli_term(pd, "".join(chars), c1 * cq)
+        if include_bit:
+            # H_bit = gamma_toy * |1><1|_{clk1} |1><1|_{q2}
+            for s1, c1 in [("I", 0.5), ("Z", -0.5)]:
+                for sq, cq in [("I", 0.5), ("Z", -0.5)]:
+                    chars = ["I"] * 6
+                    chars[1] = s1
+                    chars[4] = sq
+                    add_pauli_term(pd, "".join(chars), gamma_toy * c1 * cq)
+        return {k: v for k, v in pd.items() if abs(v) > 1e-15}
+
+    pd0 = build_toy_paulis(False)
+    pd1 = build_toy_paulis(True)
+    # Verify exact Pauli reconstruction matches H0_toy and H1_toy!
+    H0_rec = sum(c * kron_pauli(pstr) for pstr, c in pd0.items())
+    H1_rec = sum(c * kron_pauli(pstr) for pstr, c in pd1.items())
+    assert np.max(np.abs(H0_rec - H0_toy)) < 1e-14
+    assert np.max(np.abs(H1_rec - H1_toy)) < 1e-14
+    # Uniformly round every Pauli coeff to b_clk_toy fractional bits in exact Fraction arithmetic:
+    M_toy = len(pd1)
+    b_clk_toy = math.ceil(math.log2(128.0 * T * T * M_toy / (tau_toy * tau_toy)))
+    S_toy = 1 << b_clk_toy
+    pd0_d = {pstr: Fraction(_round_div_nearest_int(int(round(c * S_toy)), 1), S_toy) for pstr, c in pd0.items()}
+    pd1_d = {pstr: Fraction(_round_div_nearest_int(int(round(c * S_toy)), 1), S_toy) for pstr, c in pd1.items()}
+    eta_pert_toy = Fraction(M_toy, S_toy)
+    assert eta_pert_toy <= Fraction(1, 128 * T * T) * Fraction(1, 2500)
+    H0_toy_d = sum(float(c) * kron_pauli(pstr) for pstr, c in pd0_d.items())
+    H1_toy_d = sum(float(c) * kron_pauli(pstr) for pstr, c in pd1_d.items())
+    assert la.norm(H0_toy_d - H0_toy, ord=2) <= float(eta_pert_toy) + 1e-14
+    assert la.norm(H1_toy_d - H1_toy, ord=2) <= float(eta_pert_toy) + 1e-14
+    alpha_toy_d = sum(abs(c) for c in pd1_d.values())
     W_toy = 16.0
-    assert float(ev_t1[-1] - ev_t1[0]) <= W_toy
+    assert float(alpha_toy_d) < W_toy
+    ev_t0_d, vec_t0_d = la.eigh(H0_toy_d)
+    ev_t1_d, vec_t1_d = la.eigh(H1_toy_d)
+    gs0_d, gs1_d = vec_t0_d[:, 0], vec_t1_d[:, 0]
+    # Check ALL 6 properties on the dyadic-rounded Pauli-list toy instances:
+    assert (ev_t0_d[1] - ev_t0_d[0]) >= 1.0 / (16.0 * T * T)  # 1 & 2: unique GS + gap
+    assert (ev_t1_d[1] - ev_t1_d[0]) >= 1.0 / (16.0 * T * T)
+    assert abs(gs0_d[idx_c(0b00, 0)]) ** 2 >= (tau_toy ** 2) / (2.0 * T)  # 3: overlap
+    assert abs(gs1_d[idx_c(0b00, 0)]) ** 2 >= (tau_toy ** 2) / (2.0 * T)
+    assert abs(gs0_d[idx_c(0b11, z_star)]) ** 2 >= 1.0 - 3.0 * tau_toy ** 2  # 4: concentration
+    assert abs(gs1_d[idx_c(0b11, z_star)]) ** 2 >= 1.0 - 3.0 * tau_toy ** 2
+    assert float(alpha_toy_d) < W_toy  # 5: Pauli 1-norm
+    assert (ev_t1_d[0] - ev_t0_d[0]) > 1.0 / (150.0 * T * T) > 1.0 / (200.0 * T * T)  # 6: bit separation
+
+    # Verify Krylov sampling lower bound directly on the DYADIC-rounded H1_toy_d!
+    assert float(ev_t1_d[-1] - ev_t1_d[0]) <= W_toy
     dt_toy = math.pi / W_toy
     delta_m_toy = (tau_toy * tau_toy) / (2.0 * T)
-    Delta_m_toy = 1.0 / (12.0 * T * T)
+    Delta_m_toy = 1.0 / (16.0 * T * T)
     d_toy = 2 * math.ceil(
         math.log(2048.0 * W_toy / (delta_m_toy * Delta_m_toy)) / (2.0 * math.log(1.0 + math.pi * Delta_m_toy / W_toy))
     ) + 1
     v_init_toy = np.zeros(D, dtype=complex); v_init_toy[0] = 1.0
-    c_init = vec_t1.conj().T @ v_init_toy
-    c_tgt = vec_t1[idx_c(0b11, z_star), :].conj()
+    c_init = vec_t1_d.conj().T @ v_init_toy
+    c_tgt = vec_t1_d[idx_c(0b11, z_star), :].conj()
     js = np.arange(d_toy, dtype=float)
-    phases = np.exp(-1j * np.outer(js, dt_toy * ev_t1))
+    phases = np.exp(-1j * np.outer(js, dt_toy * ev_t1_d))
     amps = phases @ (c_tgt * c_init)
     max_p_tgt = float(np.max(np.abs(amps) ** 2))
     assert max_p_tgt >= delta_m_toy / (4.0 * d_toy * d_toy)
 
     print(f"  Step 4 arbitrary-vector q=<T|pi_w^perp> (1000 random complex vectors): PASS")
-    print(f"  Full 64-dim toy circuit (T=2, tau=1/50): E0(b=0)={ev_t0[0]:.2e}, E0(b=1)={ev_t1[0]:.6e}, "
-          f"gap(b=1)={ev_t1[1]-ev_t1[0]:.6e}, conc={abs(gs1[idx_c(0b11, z_star)])**2:.8f}, "
-          f"delta={abs(gs1[idx_c(0b00, 0)])**2:.6e}, SKQD(dt=pi/16,d={d_toy}) max_p={max_p_tgt:.4e}, Sylvester arb PASS")
+    print(f"  arb T=2 (alpha_ub=16, tau=2^-19, b_clk={b_clk_t2}, eps_dyad=1/2048) Sylvester/SKQD check: PASS")
+    print(f"  Full 64-dim dyadic toy circuit (T=2, tau=1/50, M={M_toy}, b_clk={b_clk_toy}, alpha={float(alpha_toy_d):.4f}<16): "
+          f"E0(b=0)={ev_t0_d[0]:.2e}, E0(b=1)={ev_t1_d[0]:.6e}, gap(b=1)={ev_t1_d[1]-ev_t1_d[0]:.6e}, "
+          f"conc={abs(gs1_d[idx_c(0b11, z_star)])**2:.8f}, delta={abs(gs1_d[idx_c(0b00, 0)])**2:.6e}, "
+          f"SKQD(dt=pi/16,d={d_toy}) max_p={max_p_tgt:.4e}, conc+other 5 props PASS (SKQD err promise certified at tau=2^-19, b_clk=57)")
     return {
         "clock_rows": clock_rows,
-        "toy_E0_b0": round(float(ev_t0[0].real), 12),
-        "toy_E0_b1": round(float(ev_t1[0].real), 10),
-        "toy_gap_b1": round(float((ev_t1[1] - ev_t1[0]).real), 10),
-        "toy_conc_b1": round(float(abs(gs1[idx_c(0b11, z_star)]) ** 2), 10),
-        "toy_delta_b1": f"{float(abs(gs1[idx_c(0b00, 0)]) ** 2):.8e}",
+        "arb_t2_b_clk": b_clk_t2,
+        "toy_M_pauli": M_toy,
+        "toy_b_clk": b_clk_toy,
+        "toy_alpha_dyad": round(float(alpha_toy_d), 6),
+        "toy_E0_b0": round(float(ev_t0_d[0].real), 12),
+        "toy_E0_b1": round(float(ev_t1_d[0].real), 10),
+        "toy_gap_b1": round(float((ev_t1_d[1] - ev_t1_d[0]).real), 10),
+        "toy_conc_b1": round(float(abs(gs1_d[idx_c(0b11, z_star)]) ** 2), 10),
+        "toy_delta_b1": f"{float(abs(gs1_d[idx_c(0b00, 0)]) ** 2):.8e}",
         "toy_skqd_d": d_toy,
         "toy_skqd_max_p": f"{max_p_tgt:.6e}",
     }
@@ -1966,6 +2435,7 @@ def main():
     r1 = verify_symbolic()
     r2 = verify_lemmas_and_tpm()
     r2b = verify_finite_precision_prop14()
+    r2c = verify_full_model_prop14()
     r3 = verify_weak_lp()
     r4 = verify_product_dimers()
     r5 = verify_skqd_projection_bound()
@@ -1978,13 +2448,17 @@ def main():
         "status": "PASS",
         "symbolic": r1,
         "lemmas_tpm": r2,
-        "finite_precision_prop14": r2b,
+        "prop14_rank1_rounding": r2b,
+        "prop14_full_model": r2c,
         "weak_lp_p1p5_k_wlp": r3["k_wlp_p1p5_rho1e2"],
         "weak_l1_k_wl1": r3["k_wl1_rho1e2"],
         "product_dimers_m1e6_beats_l1": r4[-1]["k_eff_beats_l1_sq"],
         "skqd_proj_max_random_ratio": r5["max_random_ratio"],
         "thm3a_tau_crit_interval": r6["tau_crit_interval"],
         "thm3a_r_chosen": r6["r_chosen"],
+        "thm3b_arb_t2_b_clk": r7["arb_t2_b_clk"],
+        "thm3b_toy_M_pauli": r7["toy_M_pauli"],
+        "thm3b_toy_b_clk": r7["toy_b_clk"],
         "thm3b_toy_E0_b1": r7["toy_E0_b1"],
         "thm3b_toy_gap_b1": r7["toy_gap_b1"],
         "thm3b_toy_skqd_d": r7["toy_skqd_d"],
