@@ -2,20 +2,29 @@
 """Self-contained exact and certified verification for PC-234 partial result.
 
 Verifies:
-  1. Symbolic identities (SymPy) for Theorem 1a/1b, Corollary 2.3, Theorem 3a/3b.
+  1. Symbolic identities (SymPy) for Theorem 1a/1b, Proposition 1.4 (finite
+     precision), Corollary 2.3, and Theorem 3a/3b (incl. complex Step 4 bound
+     with q = <T|pi_w^perp> and computable SKQD timestep rounding).
   2. Adversarial checks of Lemma 1.1 (K-functional equivalence) and Lemma 1.2
-     (cosine and tangent truncation inequalities), plus Theorem 1a/1b TPM runs.
-  3. Corollary 2.1 (weak-l_p exponential separation vs l_1 and l_0) with
-     certified flint.arb + outward-rounded Decimal intervals.
-  4. Corollary 2.2 (extensive m-dimer product state: ||Psi||_1^2 = exp(Theta(sqrt(m)))
-     vs K-functional quasipolynomial width) with exact certified bounds.
-  5. Corollary 2.3 (sharp quadratic SKQD projection bound vs Yu et al. 2025).
-  6. Theorem 3a (exact Fraction/arb TPM failure counterexample at tau > tau_crit).
+     (cosine and tangent truncation inequalities), empirical heavy-tailed TPM
+     demo (with actual t_hit vs L_min), and end-to-end fixed-point dyadic
+     verification of Proposition 1.4 (finite-precision Theorems 1a and 1b).
+  3. Corollary 2.1 (weak-l_p exponential separation between sufficient
+     truncation widths) with certified flint.arb + outward-rounded Decimal intervals.
+  4. Corollary 2.2 (extensive m-dimer product state: ||Psi||_1^2 vs K-functional
+     sufficient truncation width) with exact certified bounds.
+  5. Corollary 2.3 (quadratic SKQD projection bound, credited to Ahn 2026
+     Theorem A.2 / Eqs. A2-A3, plus rank-1/rank-2 equality witnesses and
+     comparison vs Yu et al. 2025).
+  6. Theorem 3a (exact Fraction/arb single-step TPM failure counterexample).
   7. Theorem 3b (biased-clock spectral gap, energy separation, concentration,
-     Perron-Frobenius overlap, Pauli 1-norm bounds, and full N=15 toy Hamiltonian).
+     arbitrary-vector q = <T|pi_w^perp> check, Perron-Frobenius overlap,
+     Pauli 1-norm bounds, computable SKQD timestep/simulation precision, and
+     full 64-dim toy Hamiltonian including Krylov-sampling probability check).
   8. Section 5 (ab initio STO-3G linear H_L chains, L=2,4,6,8: exact RHF, JW
-     Pauli 1-norm, exact FCI, ||Psi_0||_0, ||Psi_0||_1^2, K-functional rho_hat(k),
-     and actual TPM convergence; flint.arb residual certification for H_2).
+     Pauli 1-norm, exact FCI, ||Psi_0||_0, ||Psi_0||_1^2, K-functional rho(k)
+     and rho_hat(k), and tested-grid TPM convergence with actual iteration
+     counts; flint.arb residual certification for H_2).
 """
 
 import json
@@ -223,6 +232,31 @@ def verify_symbolic():
     assert flint.arb(24).sqrt() < flint.arb(5)
     assert Fraction(5, 8192) < Fraction(1, 800)
 
+    # Proposition 1.4 (finite-precision Theorem 1a & 1b inequalities)
+    assert sp.simplify((1 - x / 4) * (1 + 3 * x / 8) - (1 + x / 16) - x * (2 - 3 * x) / 32) == 0
+    # For x' = eps/(4*alpha) in (0, 1/2): 2 - 3*x' >= 1/2 > 0.
+    assert sp.simplify((1 + x / 2 - x / 16) - (1 + 3 * x / 8) - x / 16) == 0
+    assert Fraction(1, 48) + Fraction(7, 96) + Fraction(1, 16) == Fraction(15, 96) < Fraction(1, 4)
+    assert flint.arb(1) / flint.arb(2).sqrt() - flint.arb(1) / flint.arb(4) > flint.arb(1) / flint.arb(4)
+    assert flint.arb(1) / flint.arb(2).sqrt() * (flint.arb(511) / flint.arb(512)) > flint.arb(1) / flint.arb(2)
+    # 1 - rho^2 + rho <= 2 for rho in [0, 1/4] (in fact <= 1 + rho <= 5/4 < 2)
+    assert Fraction(1, 1) + Fraction(1, 4) < Fraction(2, 1)
+    # Theorem 1b: 2*sqrt(q_max) = (gamma_-/(8*sqrt(2)))*min(sqrt(delta_-), sqrt(eta))
+    # <= (gamma_-/2)*min(sqrt(delta_-)/4, sqrt(eta/2)/3)
+    assert flint.arb(1) / (flint.arb(8) * flint.arb(2).sqrt()) <= flint.arb(1) / flint.arb(8)
+    assert flint.arb(1) / (flint.arb(8) * flint.arb(2).sqrt()) <= flint.arb(1) / (flint.arb(6) * flint.arb(2).sqrt())
+    # Theorem 3b Step 4 complex inequality: 2*|x+y|^2 + 2*|y|^2 - |x|^2 = |x+2*y|^2 >= 0
+    xr, xi, yr, yi = sp.symbols("xr xi yr yi", real=True)
+    lhs_c = 2 * ((xr + yr) ** 2 + (xi + yi) ** 2) + 2 * (yr ** 2 + yi ** 2) - (xr ** 2 + xi ** 2)
+    rhs_c = (xr + 2 * yr) ** 2 + (xi + 2 * yi) ** 2
+    assert sp.expand(lhs_c - rhs_c) == 0
+    # Theorem 3b SKQD filter error: eps_KQD/Delta_- <= 1/256 => 2*sqrt(2 - 2*sqrt(1 - 1/256)) < 1/4
+    te_max = flint.arb(2) - flint.arb(2) * (flint.arb(1) - flint.arb(1) / flint.arb(256)).sqrt()
+    assert flint.arb(2) * te_max.sqrt() < flint.arb(1) / flint.arb(4)
+    # Rajakumar et al. (arXiv:2612.31330v1, Theorem 8) squared-tail comparison check:
+    # For 0 < eps < 2*alpha and Lambda = alpha - E_0 <= 2*alpha, (sqrt(delta)*eps/(32*alpha))^2 < delta*eps/(8*Lambda)
+    assert sp.simplify(del_s * x / 16 - (del_s * x ** 2 / 256) - del_s * x * (16 - x) / 256) == 0
+
     # Theorem 3b: check exact tridiagonal Neumann-Dirichlet eigenvalues D_T for T=1..20
     for T in range(1, 21):
         D = np.zeros((T, T))
@@ -400,13 +434,13 @@ def verify_lemmas_and_tpm():
             t_rhs = (b / a + math.sqrt(2.0) * rho_exact) / (1.0 - rho_exact ** 2 - rho_exact * (b / a))
             assert t_lhs <= t_rhs + 1e-11, f"Tangent bound failed: {t_lhs} > {t_rhs}"
 
-    # Verify Theorem 1a & 1b on a heavy-tailed ground state (N = 256, ||psi||_1 large vs K-func)
+    # Empirical heavy-tailed TPM demonstration (N = 256, k = 64, ||psi||_1^2 large).
+    # NOTE: rho(64) exceeds the conservative sufficient threshold of Theorem 1a/1b;
+    # this checks empirical TPM behavior and compares actual t_eps against L_min^(a).
     N = 256
     psi = (np.arange(1, N + 1, dtype=float) ** (-0.75))
     psi /= np.linalg.norm(psi)
-    # Build random Hermitian H with unique ground state psi, E_0 = 0, gap = 0.5, ||H|| <= 2.0
-    Q, _ = np.linalg.qr(rng.normal(size=(N, N)))
-    # Replace first column with psi via Householder reflection
+    # Build Hermitian H with unique ground state psi, E_0 = 0, gap = 0.5, ||H|| <= 2.0
     e0 = np.zeros(N); e0[0] = 1.0
     w_hh = psi - e0
     w_hh /= np.linalg.norm(w_hh)
@@ -418,35 +452,214 @@ def verify_lemmas_and_tpm():
     v0 = np.zeros(N); v0[0] = 1.0
     delta = float(abs(np.vdot(psi, v0)) ** 2)
     eps = 0.05
-    target_rho = math.sqrt(delta) * eps / (16.0 * alpha)
-    # Run TPM with k = 64 (smaller than N = 256, checking against ||psi||_1^2 and eps=0.05)
     k_demo = 64
+    rho_demo = k_func_exact_real(psi, math.sqrt(k_demo)) / math.sqrt(k_demo)
+    target_rho = math.sqrt(delta) * eps / (16.0 * alpha)
+    L_1a_theory = math.ceil((16.0 * alpha / eps) * math.log(1.0 / delta)) + 1
     v = v0.copy()
     best_mu = 0.0
+    t_eps = None
     for t in range(80):
         y = A @ v
         rq = float(np.vdot(v, y).real)
         if rq > best_mu:
             best_mu = rq
+        if t_eps is None and alpha - best_mu <= eps:
+            t_eps = t
         idx = np.argsort(-np.abs(y), kind="stable")[:k_demo]
         z = np.zeros(N)
         z[idx] = y[idx]
         v = z / np.linalg.norm(z)
     e_hat = alpha - best_mu
     fid = float(abs(np.vdot(psi, v)) ** 2)
-    # Check against best possible k_demo-term fidelity of psi!
     opt_fid = float(np.sum(np.sort(np.abs(psi))[::-1][:k_demo] ** 2))
+    assert t_eps is not None
     assert 0.0 <= e_hat <= eps, f"TPM energy failed: {e_hat} > {eps}"
     assert fid >= 0.98 * opt_fid, f"TPM fidelity failed: {fid} < 0.98 * {opt_fid}"
 
     print(f"  200/200 trials PASS; K/K_hat in [{min_ratio:.4f}, {max_ratio:.4f}] subset [1/3, 1]; "
-          f"TPM(N=256,k={k_demo}): E_err={e_hat:.3e}, fid={fid:.6f} (opt={opt_fid:.6f}), ||psi||_1^2={np.sum(np.abs(psi))**2:.2f}")
+          f"empirical TPM(N=256,k={k_demo}): E_err={e_hat:.3e} (t_eps={t_eps} vs L_1a={L_1a_theory}; "
+          f"rho={rho_demo:.4f} > thr={target_rho:.5f}), fid={fid:.6f} (opt={opt_fid:.6f}), ||psi||_1^2={np.sum(np.abs(psi))**2:.2f}")
     return {
         "k_ratio_min": round(min_ratio, 6),
         "k_ratio_max": round(max_ratio, 6),
         "tpm_demo_e_err": round(e_hat, 8),
+        "tpm_demo_t_eps": t_eps,
+        "tpm_demo_L_1a": L_1a_theory,
+        "tpm_demo_rho": round(rho_demo, 6),
         "tpm_demo_fid": round(fid, 8),
         "tpm_demo_l1_sq": round(float(np.sum(np.abs(psi)) ** 2), 4),
+    }
+
+
+def _round_div_nearest_int(num, den):
+    """Exact deterministic integer rounding of num / den (round half up)."""
+    if num >= 0:
+        return (2 * num + den) // (2 * den)
+    return -((2 * (-num) + den) // (2 * den))
+
+
+def _fixed_point_tpm_run(psi_int, scale, alpha, lam_H, v0_int, k, L_max, tau_z_sq_int, p_bits, do_shift_eps=None):
+    """Run TPM in exact Python integer fixed-point arithmetic (coordinates scaled by 2^p_bits).
+
+    Here A = lam_H * |psi><psi| (with H = alpha*I - A, ||H|| <= alpha).
+    Supports exact integer squared-magnitude top-k selection, Newton integer square root
+    for normalization, exact integer inner product r_hat, and early termination on tau_z.
+    """
+    N = len(psi_int)
+    S = 1 << p_bits
+    assert scale == S
+    # psi_int is scaled by S; A v = lam_H * (<psi, v> / S^2) * psi.
+    # For lam_H given as Fraction (num, den):
+    lam_num, lam_den = lam_H.numerator, lam_H.denominator
+    v_int = list(v0_int)
+    best_r_num = -10 ** 60
+    best_r_den = 1
+    early_stop_t = None
+    max_e_err = 0.0
+    for t in range(L_max):
+        # Exact integer inner product <psi_int, v_int> (scaled by S^2)
+        dot_int = sum(psi_int[j] * v_int[j] for j in range(N))
+        # Exact y_j = lam_H * dot_int * psi_int[j] / S^2, rounded to scale S (i.e., divide by S^2)
+        y_int = [
+            _round_div_nearest_int(lam_num * dot_int * psi_int[j], lam_den * S * S)
+            for j in range(N)
+        ]
+        # Exact integer inner product r_hat = <v_int, y_int> / S^2
+        r_int_num = sum(v_int[j] * y_int[j] for j in range(N))
+        if r_int_num > best_r_num:
+            best_r_num = r_int_num
+            best_r_den = S * S
+        # Exact squared magnitudes for top-k truncation (deterministic tie-break by index)
+        if k < N:
+            nz = [(y_int[j] * y_int[j], -j, j) for j in range(N) if y_int[j] != 0]
+            nz.sort(reverse=True)
+            keep = nz[:k]
+            z_sq_int = sum(item[0] for item in keep)
+            z_map = {item[2]: y_int[item[2]] for item in keep}
+        else:
+            z_sq_int = sum(val * val for val in y_int)
+            z_map = {j: y_int[j] for j in range(N) if y_int[j] != 0}
+        if tau_z_sq_int is not None and z_sq_int < tau_z_sq_int:
+            early_stop_t = t
+            break
+        # Integer square root of z_sq_int * S^2 gives ||z|| * S^2 with additive error <= 1
+        # So v_{t+1}[j] * S = round(z[j] * S^2 / sqrt(z_sq_int * S^2))
+        nrm_hi_int = math.isqrt(z_sq_int * S * S)
+        assert nrm_hi_int > 0
+        new_v = [0] * N
+        for j, val in z_map.items():
+            new_v[j] = _round_div_nearest_int(val * S * S, nrm_hi_int)
+        v_int = new_v
+    mu_hat = best_r_num / best_r_den
+    if do_shift_eps is not None:
+        e_hat = alpha - mu_hat + do_shift_eps / 4.0
+    else:
+        e_hat = alpha - mu_hat
+    return v_int, e_hat, early_stop_t
+
+
+def verify_finite_precision_prop14():
+    print("=== [2b] Proposition 1.4: Hypothesis-Satisfying Fixed-Point TPM Checks ===")
+    # (a) Theorem 1a finite-precision test with k < N satisfying ALL hypotheses!
+    # H = I - 2 |psi><psi|, alpha = 1, E_0 = -1, E_1 = +1, lam = 2, Delta = 2.
+    # |psi> = sqrt(1 - tau^2)|0> + (tau / sqrt(N - 1)) sum_{j=1}^{N-1} |j>
+    # v_0 = (3/5)|0> + (4/5)|1> => delta_Omega ~ 0.36 >= delta_- = 0.35, init E_err ~ 1.28 > eps = 1.2!
+    alpha_a = 1.0
+    lam_a = Fraction(2, 1)
+    eps_a = 1.2
+    delta_m_a = 0.35
+    N_a = 9000
+    k_a = 8464  # < N_a, 1/sqrt(k_a) = 1/92 = 0.010870
+    tau_a = 1e-4
+    rho_ub_a = 1.0 / math.sqrt(k_a) + tau_a
+    thr_a = math.sqrt(delta_m_a) * eps_a / (64.0 * alpha_a)
+    assert rho_ub_a <= thr_a, f"Prop 1.4a rho failed: {rho_ub_a} > {thr_a}"
+    L_a = math.ceil((64.0 * alpha_a / eps_a) * math.log(1.0 / delta_m_a)) + 1
+    eps_mv_a = min(eps_a / 16.0, eps_a * eps_a * delta_m_a / (256.0 * alpha_a))
+    eps_nrm_a = eps_mv_a / (6.0 * alpha_a)
+    # p_bits chosen so rounding error sqrt(N_a)*2^{-p} <= eps_mv_a/3 and nrm rounding <= eps_nrm_a/2
+    p_a = max(
+        math.ceil(math.log2(3.0 * math.sqrt(N_a) / eps_mv_a)),
+        math.ceil(math.log2(2.0 * math.sqrt(k_a) / eps_nrm_a)),
+        math.ceil(math.log2(6.0 * lam_a / eps_mv_a)),
+    ) + 4
+    S_a = 1 << p_a
+    psi_a_fl = np.full(N_a, tau_a / math.sqrt(N_a - 1), dtype=float)
+    psi_a_fl[0] = math.sqrt(1.0 - tau_a * tau_a)
+    psi_a_int = [_round_div_nearest_int(int(round(val * S_a)), 1) for val in psi_a_fl]
+    # Exact dyadic check of ||psi_hat - psi||_2 <= eps_mv_a / 12
+    psi_a_dyad = np.array(psi_a_int, dtype=float) / S_a
+    assert np.linalg.norm(psi_a_dyad - psi_a_fl) <= eps_mv_a / 12.0
+    v0_a_int = [0] * N_a
+    v0_a_int[0] = _round_div_nearest_int(3 * S_a, 5)
+    v0_a_int[1] = _round_div_nearest_int(4 * S_a, 5)
+    v0_a_fl = np.array(v0_a_int, dtype=float) / S_a
+    delta_actual_a = float(np.dot(psi_a_fl, v0_a_fl) ** 2)
+    assert delta_actual_a >= delta_m_a
+    # Check initial error exceeds eps_a (non-trivial!)
+    e_init_a = (1.0 - 2.0 * delta_actual_a) - (-1.0)
+    assert e_init_a > eps_a
+    tau_z_a = eps_a * math.sqrt(delta_m_a) / (4.0 * math.sqrt(N_a))
+    tau_z_sq_int_a = int(math.ceil((tau_z_a * S_a) ** 2))
+    vL_a_int, e_hat_a, stop_a = _fixed_point_tpm_run(
+        psi_a_int, S_a, alpha_a, lam_a, v0_a_int, k_a, L_a, tau_z_sq_int_a, p_a, do_shift_eps=eps_a
+    )
+    assert -1.0 <= e_hat_a <= -1.0 + eps_a, f"Prop 1.4a failed: E_hat={e_hat_a} not in [-1, {-1+eps_a}]"
+
+    # (b) Theorem 1b finite-precision test with k < N satisfying ALL hypotheses!
+    # H = I - |psi><psi|, alpha = 1, E_0 = 0, E_1 = 1, lam = 1, Delta = 1, gamma_- = 1/2.
+    alpha_b = 1.0
+    lam_b = Fraction(1, 1)
+    Delta_m_b = 1.0
+    gamma_m_b = Delta_m_b / (2.0 * alpha_b)  # 0.5
+    delta_m_b = 0.81
+    eta_b = 0.72
+    N_b = 600
+    k_b = 441  # < N_b, 1/sqrt(k_b) = 1/21 = 0.04762
+    tau_b = 1e-4
+    rho_ub_b = 1.0 / math.sqrt(k_b) + tau_b
+    thr_b = (gamma_m_b / 2.0) * min(math.sqrt(delta_m_b) / 4.0, math.sqrt(eta_b / 2.0) / 3.0)
+    assert rho_ub_b <= thr_b, f"Prop 1.4b rho failed: {rho_ub_b} > {thr_b}"
+    L_b = math.ceil((8.0 / gamma_m_b) * math.log(3.0 / math.sqrt(delta_m_b * eta_b / 2.0)))
+    eps_mv_b = (Delta_m_b * math.sqrt(delta_m_b) / (512.0 * math.sqrt(2.0))) * (gamma_m_b ** 2) * min(delta_m_b, eta_b)
+    eps_nrm_b = min(eps_mv_b / (6.0 * alpha_b), eta_b / 8.0)
+    p_b = max(
+        math.ceil(math.log2(3.0 * math.sqrt(N_b) / eps_mv_b)),
+        math.ceil(math.log2(2.0 * math.sqrt(k_b) / eps_nrm_b)),
+        math.ceil(math.log2(6.0 / eps_mv_b)),
+    ) + 4
+    S_b = 1 << p_b
+    psi_b_fl = np.full(N_b, tau_b / math.sqrt(N_b - 1), dtype=float)
+    psi_b_fl[0] = math.sqrt(1.0 - tau_b * tau_b)
+    psi_b_int = [_round_div_nearest_int(int(round(val * S_b)), 1) for val in psi_b_fl]
+    # Initial state v_0 with exact delta_Omega ~ 0.85 >= 0.81 (support size 2)
+    v0_b_fl = np.zeros(N_b, dtype=float)
+    v0_b_fl[0] = math.sqrt(0.85)
+    v0_b_fl[1] = math.sqrt(0.15)
+    v0_b_int = [_round_div_nearest_int(int(round(val * S_b)), 1) for val in v0_b_fl]
+    tau_z_b = Delta_m_b * math.sqrt(delta_m_b) / (2.0 * math.sqrt(N_b))
+    tau_z_sq_int_b = int(math.ceil((tau_z_b * S_b) ** 2))
+    vL_b_int, _, stop_b = _fixed_point_tpm_run(
+        psi_b_int, S_b, alpha_b, lam_b, v0_b_int, k_b, L_b, tau_z_sq_int_b, p_b, do_shift_eps=None
+    )
+    assert stop_b is None, "Prop 1.4b must not terminate early"
+    vL_b_fl = np.array(vL_b_int, dtype=float) / S_b
+    fid_raw = float(np.dot(psi_b_fl, vL_b_fl) ** 2)
+    fid_nrm = fid_raw / float(np.dot(vL_b_fl, vL_b_fl))
+    assert fid_raw >= 1.0 - eta_b and fid_nrm >= 1.0 - eta_b
+    assert abs(np.linalg.norm(vL_b_fl) - 1.0) <= eps_nrm_b
+    print(f"  Prop 1.4a (N={N_a}, k={k_a}, p={p_a}b, L={L_a}, stop={stop_a}): "
+          f"E_init-E0={e_init_a:.3f} -> E_hat-E0={e_hat_a+1.0:.4f} in [0, {eps_a}] PASS")
+    print(f"  Prop 1.4b (N={N_b}, k={k_b}, p={p_b}b, L={L_b}): "
+          f"fid_raw={fid_raw:.6f}, fid_nrm={fid_nrm:.6f} >= {1.0-eta_b:.2f}, ||v_hat||-1={np.linalg.norm(vL_b_fl)-1.0:.2e} PASS")
+    return {
+        "fp1a_p_bits": p_a,
+        "fp1a_L": L_a,
+        "fp1a_e_err": round(e_hat_a + 1.0, 6),
+        "fp1b_p_bits": p_b,
+        "fp1b_L": L_b,
+        "fp1b_fid": round(fid_nrm, 6),
     }
 
 
@@ -600,7 +813,7 @@ def verify_product_dimers():
 # ---------------------------------------------------------------------------
 
 def verify_skqd_projection_bound():
-    print("=== [5] Corollary 2.3: Sharp Quadratic SKQD Projection Bound ===")
+    print("=== [5] Corollary 2.3: Quadratic SKQD Projection Bound (Ahn 2026 Thm A.2) ===")
     rng = np.random.default_rng(777)
     max_ratio_ours = 0.0
     # 200 random Hermitian matrices of size 16, random subset S
@@ -625,14 +838,21 @@ def verify_skqd_projection_bound():
         if bound > 1e-14:
             max_ratio_ours = max(max_ratio_ours, err / bound)
 
-    # Exact rank-1 sharpness witness for tau = 0.1
-    tau_ex = Fraction(1, 10)
-    # psi = (sqrt(1-tau^2), tau), phi1 = (tau, -sqrt(1-tau^2)), H = Lambda |phi1><phi1|
-    # <0|H|0> / Lambda = tau^2 = 1/100 EXACTLY.
-    # Compare against Yu et al. 2025 Lemma lem:conc-error-bound: 2*sqrt(2)*(1 - sqrt(1 - tau^2))^{1/2} (per ||H||).
+    # Exact rank-1 sharpness witness for (lambda_max - E_0)(1 - alpha_S) and
+    # shifted rank-2 sharpness witness for 2*||H||*(1 - alpha_S), plus comparison
+    # against Yu et al. 2025 Lemma lem:conc-error-bound: 2*sqrt(2)*(1 - sqrt(1 - tau^2))^{1/2} (per ||H||).
     rows = []
     for t_str in ["0.5", "0.1", "0.01", "0.001"]:
         t = flint.arb(t_str)
+        # Rank-1 witness: H = |phi1><phi1|, E0=0, Emax=1, <0|H|0> = tau^2
+        t_f = float(t_str)
+        phi0_w = np.array([math.sqrt(1.0 - t_f * t_f), t_f])
+        phi1_w = np.array([t_f, -math.sqrt(1.0 - t_f * t_f)])
+        H_r1 = np.outer(phi1_w, phi1_w)
+        H_r2 = H_r1 - np.outer(phi0_w, phi0_w)
+        assert abs(H_r1[0, 0] - t_f * t_f) < 1e-15
+        assert abs((H_r2[0, 0] - (-1.0)) - 2.0 * t_f * t_f) < 1e-15
+        assert abs(la.norm(H_r2, ord=2) - 1.0) < 1e-14
         ours = flint.arb(2) * (t ** 2)
         yu = flint.arb(8).sqrt() * (flint.arb(1) - (flint.arb(1) - t ** 2).sqrt()).sqrt()
         ratio = yu / ours
@@ -645,7 +865,7 @@ def verify_skqd_projection_bound():
             "yu2025_over_normH": fmt_arb_lo(yu, 5),
             "improvement_lower": fmt_arb_lo(ratio, 5),
         })
-    print(f"  200/200 random Hermitian PASS; max err/((Emax-E0)*tau^2)={max_ratio_ours:.6f} <= 1")
+    print(f"  200/200 random Hermitian + rank-1/rank-2 equality witnesses PASS; max err/((Emax-E0)*tau^2)={max_ratio_ours:.6f} <= 1")
     return {"max_random_ratio": round(max_ratio_ours, 6), "comparison": rows}
 
 
@@ -809,6 +1029,19 @@ def verify_thm3b_clock_and_toy():
         one_minus_sqrt = (3.0 * tau * tau) / (1.0 + math.sqrt(1.0 - 3.0 * tau * tau))
         yu_err = math.sqrt(8.0) * alpha_ub * math.sqrt(one_minus_sqrt)
         assert yu_err < 0.5 * eps
+        # Check computable SKQD timestep dt = pi / alpha_ub and simulation precision gamma_sim
+        delta_m = (tau * tau) / (2.0 * T)
+        Delta_m = 1.0 / (12.0 * T * T)
+        dt_skqd = math.pi / alpha_ub
+        d_skqd = 2 * math.ceil(
+            math.log(2048.0 * alpha_ub / (delta_m * Delta_m)) / (2.0 * math.log(1.0 + math.pi * Delta_m / alpha_ub))
+        ) + 1
+        eps_kqd = 8.0 * alpha_ub * ((1.0 - delta_m) / delta_m) * ((1.0 + math.pi * Delta_m / alpha_ub) ** (-(d_skqd - 1)))
+        assert eps_kqd <= Delta_m / 256.0
+        tilde_eps = (2.0 * eps_kqd / Delta_m) / (1.0 + math.sqrt(1.0 - eps_kqd / Delta_m))
+        assert 2.0 * math.sqrt(tilde_eps) < 0.25
+        gamma_sim = delta_m / (8.0 * d_skqd * d_skqd)
+        assert gamma_sim > 0.0
         clock_rows.append({
             "T": T,
             "lam2_Lw": f"{lam2_Lw:.6e}",
@@ -816,9 +1049,45 @@ def verify_thm3b_clock_and_toy():
             "E0_bit1": f"{E0_b1:.6e}",
             "gap_bit1": f"{gap_b1:.6e}",
             "yu_err_over_eps": f"{yu_err / eps:.4f}",
+            "dt_skqd": f"{dt_skqd:.4e}",
+            "d_skqd": d_skqd,
+            "log10_inv_gamma_sim": round(math.log10(1.0 / gamma_sim), 2),
         })
         print(f"  T={T:2d}: lam2(Lw)={lam2_Lw:.4e}>={lam2_lb:.4e}, E0(b=1)={E0_b1:.4e}>={1/(144*T*T):.4e}, "
-              f"gap={gap_b1:.4e}>={1/(12*T*T):.4e}, yu_err/eps={yu_err/eps:.4f}<0.5")
+              f"gap={gap_b1:.4e}>={1/(12*T*T):.4e}, yu_err/eps={yu_err/eps:.4f}<0.5, "
+              f"dt={dt_skqd:.3e}, d={d_skqd}, log10(1/gsim)={math.log10(1.0/gamma_sim):.2f}")
+
+    # Adversarial check of Step 4 arbitrary-vector terminal-amplitude lower bound
+    # using actual q = <T | pi_w^perp> and |q| <= s_T (1000 random complex unit vectors).
+    rng_q = np.random.default_rng(31330)
+    T_q = 8
+    tau_q = 1.0 / 500.0
+    wT_q = math.sqrt(T_q) / tau_q
+    Lw_q = biased_clock_matrix(T_q, wT_q)
+    pi_w = np.ones(T_q + 1, dtype=complex)
+    pi_w[T_q] = wT_q
+    pi_w /= np.linalg.norm(pi_w)
+    pi_T_q = 1.0 / math.sqrt(1.0 + tau_q * tau_q)
+    s_T_q = tau_q / math.sqrt(1.0 + tau_q * tau_q)
+    gam_q = 1.0 / (36.0 * T_q * T_q)
+    P_Tq = np.zeros((T_q + 1, T_q + 1), dtype=complex); P_Tq[T_q, T_q] = 1.0
+    for _ in range(1000):
+        vec = rng_q.normal(size=T_q + 1) + 1j * rng_q.normal(size=T_q + 1)
+        vec /= np.linalg.norm(vec)
+        a_c = np.vdot(pi_w, vec)
+        perp = vec - a_c * pi_w
+        b_mag = float(np.linalg.norm(perp))
+        if b_mag > 1e-14:
+            u_perp = perp / b_mag
+            q_val = u_perp[T_q]
+            assert abs(q_val) <= s_T_q + 1e-14
+            lhs_t = abs(vec[T_q]) ** 2
+            rhs_t = 0.5 * (pi_T_q ** 2) * (abs(a_c) ** 2) - (s_T_q ** 2) * (b_mag ** 2)
+            assert lhs_t >= rhs_t - 1e-14
+        val_pen = float((np.vdot(vec, (Lw_q + P_Tq) @ vec)).real)
+        val_bit = float((np.vdot(vec, (Lw_q + gam_q * P_Tq) @ vec)).real)
+        assert val_pen >= 1.0 / (9.0 * T_q * T_q) - 1e-14
+        assert val_bit >= 1.0 / (144.0 * T_q * T_q) - 1e-14
 
     # Full Hilbert-space toy circuit-to-Hamiltonian test for N = 15 = 3 x 5 (p=3=0011_2, q=5=0101_2).
     # Note: 4-qubit system R_out = (x0,x1,y0,y1) encoding (x,y) with x in {2,3,4,5}, y in {4,5,6,7}
@@ -918,9 +1187,29 @@ def verify_thm3b_clock_and_toy():
     d3 = fl_shift.det()
     assert d1 > 0 and d2 > 0 and d3 > 0, "Sylvester PSD check failed"
 
+    # Verify Krylov sampling lower bound on the 64-dim toy circuit (bit_1(p)=1) using
+    # computable W_toy = 16 >= ||H1_toy||_op and dt_toy = pi / W_toy.
+    W_toy = 16.0
+    assert float(ev_t1[-1] - ev_t1[0]) <= W_toy
+    dt_toy = math.pi / W_toy
+    delta_m_toy = (tau_toy * tau_toy) / (2.0 * T)
+    Delta_m_toy = 1.0 / (12.0 * T * T)
+    d_toy = 2 * math.ceil(
+        math.log(2048.0 * W_toy / (delta_m_toy * Delta_m_toy)) / (2.0 * math.log(1.0 + math.pi * Delta_m_toy / W_toy))
+    ) + 1
+    v_init_toy = np.zeros(D, dtype=complex); v_init_toy[0] = 1.0
+    c_init = vec_t1.conj().T @ v_init_toy
+    c_tgt = vec_t1[idx_c(0b11, z_star), :].conj()
+    js = np.arange(d_toy, dtype=float)
+    phases = np.exp(-1j * np.outer(js, dt_toy * ev_t1))
+    amps = phases @ (c_tgt * c_init)
+    max_p_tgt = float(np.max(np.abs(amps) ** 2))
+    assert max_p_tgt >= delta_m_toy / (4.0 * d_toy * d_toy)
+
+    print(f"  Step 4 arbitrary-vector q=<T|pi_w^perp> (1000 random complex vectors): PASS")
     print(f"  Full 64-dim toy circuit (T=2, tau=1/50): E0(b=0)={ev_t0[0]:.2e}, E0(b=1)={ev_t1[0]:.6e}, "
           f"gap(b=1)={ev_t1[1]-ev_t1[0]:.6e}, conc={abs(gs1[idx_c(0b11, z_star)])**2:.8f}, "
-          f"delta={abs(gs1[idx_c(0b00, 0)])**2:.6e}, Sylvester arb PASS")
+          f"delta={abs(gs1[idx_c(0b00, 0)])**2:.6e}, SKQD(dt=pi/16,d={d_toy}) max_p={max_p_tgt:.4e}, Sylvester arb PASS")
     return {
         "clock_rows": clock_rows,
         "toy_E0_b0": round(float(ev_t0[0].real), 12),
@@ -928,6 +1217,8 @@ def verify_thm3b_clock_and_toy():
         "toy_gap_b1": round(float((ev_t1[1] - ev_t1[0]).real), 10),
         "toy_conc_b1": round(float(abs(gs1[idx_c(0b11, z_star)]) ** 2), 10),
         "toy_delta_b1": f"{float(abs(gs1[idx_c(0b00, 0)]) ** 2):.8e}",
+        "toy_skqd_d": d_toy,
+        "toy_skqd_max_p": f"{max_p_tgt:.6e}",
     }
 
 
@@ -1588,7 +1879,9 @@ def verify_hydrogen_chains():
             ev_fci = np.sort(evals)
             assert np.max(np.abs(ev_jw - ev_fci)) < 1e-10, f"JW vs FCI eigenvalue mismatch at H_{L}!"
         # Verify TPM on exact FCI sector for L <= 6 (H_2, H_4, H_6) starting from HF determinant
+        # Records smallest *tested* grid width reaching 1.6 mHa within max_it and its actual iteration count t_hit.
         tpm_k_chem = None
+        tpm_t_hit = None
         if H_dense is not None:
             eps_chem = 1.6e-3
             max_it = 6000 if L == 6 else 1000
@@ -1597,12 +1890,14 @@ def verify_hydrogen_chains():
                     break
                 v = np.zeros(dim); v[hf_idx] = 1.0
                 best_rq = -1e100
-                for _ in range(max_it):
+                t_hit = None
+                for t in range(max_it):
                     y = alpha_incl * v - H_dense @ v
                     rq = float(np.dot(v, y))
                     if rq > best_rq:
                         best_rq = rq
                     if (alpha_incl - best_rq) - E0_el <= eps_chem:
+                        t_hit = t
                         break
                     idx = np.argsort(-np.abs(y), kind="stable")[:k_try]
                     z = np.zeros(dim); z[idx] = y[idx]
@@ -1610,17 +1905,21 @@ def verify_hydrogen_chains():
                     if zn == 0.0:
                         break
                     v = z / zn
-                if (alpha_incl - best_rq) - E0_el <= eps_chem:
+                if t_hit is not None:
                     tpm_k_chem = k_try
+                    tpm_t_hit = t_hit
                     break
             assert tpm_k_chem is not None, f"TPM did not converge at H_{L} R={R}"
 
         ratio_l1_to_kfunc = rho_l1 / rho_hat
         ratio_l1_to_exact = rho_l1 / rho_exact
+        thr_1a = math.sqrt(delta_hf) * 1.6e-3 / (16.0 * alpha_incl)
+        extra_tpm = (f", TPM_k={tpm_k_chem}{'=dim' if tpm_k_chem == dim else ''} (t={tpm_t_hit})"
+                     if tpm_k_chem is not None else "")
         print(f"  H_{L} R={R:3.1f}: E0={E0:10.6f}, gap={gap:.4f}, d_HF={delta_hf:.5f}, "
               f"||psi||_0={l0:4d}, ||psi||_1^2={l1_sq:8.3f}, M={n_pauli:4d}, alpha={alpha_incl:7.2f}, "
-              f"k={k_eval:2d}: rho={rho_exact:.4f}, rho_hat={rho_hat:.4f}, l1/sqrt(k)={rho_l1:.4f} ({ratio_l1_to_exact:.2f}x)"
-              + (f", TPM_k={tpm_k_chem}" if tpm_k_chem is not None else ""))
+              f"k={k_eval:2d}: rho={rho_exact:.4f}, rho_hat={rho_hat:.4f}, l1/sqrt(k)={rho_l1:.4f} ({ratio_l1_to_exact:.2f}x), "
+              f"thr_1a={thr_1a:.2e}" + extra_tpm)
         rows.append({
             "L": L,
             "R_bohr": R,
@@ -1640,17 +1939,23 @@ def verify_hydrogen_chains():
             "rho_l1": round(rho_l1, 6),
             "l1_over_kfunc": round(ratio_l1_to_kfunc, 4),
             "l1_over_rho_exact": round(ratio_l1_to_exact, 4),
+            "thr_1a": f"{thr_1a:.3e}",
             "tpm_k_chem": tpm_k_chem,
+            "tpm_t_hit": tpm_t_hit,
         })
 
-    # Verify exponential growth trends for stretched R = 4.0 vs equilibrium R = 1.4
+    # Verify observed finite-size trends across tested L = 2, 4, 6, 8 at R = 4.0 vs R = 1.4
     r4_l1 = [r["l1_sq"] for r in rows if r["R_bohr"] == 4.0]
     r14_l1 = [r["l1_sq"] for r in rows if r["R_bohr"] == 1.4]
     r4_d = [r["delta_hf"] for r in rows if r["R_bohr"] == 4.0]
     assert r4_l1[-1] > 10.0 * r14_l1[-1], "Stretched H_8 should have much larger ||Psi_0||_1^2 than equilibrium"
-    assert r4_d[-1] < 0.30 * r4_d[0], "Stretched H_L HF overlap must decay rapidly with L"
-    # Verify exponential scaling ratios for R=4.0:
-    assert r4_d[1] / r4_d[0] < 0.70 and r4_d[2] / r4_d[1] < 0.70 and r4_d[3] / r4_d[2] < 0.70
+    assert r4_d[-1] < 0.30 * r4_d[0], "Stretched H_L HF overlap decays across tested L=2,4,6,8"
+    l1_ratios = [r4_l1[i + 1] / r4_l1[i] for i in range(3)]
+    d_ratios = [r4_d[i + 1] / r4_d[i] for i in range(3)]
+    assert all(q < 0.70 for q in d_ratios)
+    print(f"  Observed R=4.0 finite-size step ratios (L=2->4->6->8): "
+          f"||Psi_0||_1^2 x[{', '.join(f'{q:.2f}' for q in l1_ratios)}], "
+          f"delta_HF x[{', '.join(f'{q:.3f}' for q in d_ratios)}]")
     return {
         "h2_arb_R1p4": {k: v for k, v in h2_arb.items() if not k.endswith("_arb")},
         "chains": rows,
@@ -1660,6 +1965,7 @@ def verify_hydrogen_chains():
 def main():
     r1 = verify_symbolic()
     r2 = verify_lemmas_and_tpm()
+    r2b = verify_finite_precision_prop14()
     r3 = verify_weak_lp()
     r4 = verify_product_dimers()
     r5 = verify_skqd_projection_bound()
@@ -1672,6 +1978,7 @@ def main():
         "status": "PASS",
         "symbolic": r1,
         "lemmas_tpm": r2,
+        "finite_precision_prop14": r2b,
         "weak_lp_p1p5_k_wlp": r3["k_wlp_p1p5_rho1e2"],
         "weak_l1_k_wl1": r3["k_wl1_rho1e2"],
         "product_dimers_m1e6_beats_l1": r4[-1]["k_eff_beats_l1_sq"],
@@ -1680,6 +1987,7 @@ def main():
         "thm3a_r_chosen": r6["r_chosen"],
         "thm3b_toy_E0_b1": r7["toy_E0_b1"],
         "thm3b_toy_gap_b1": r7["toy_gap_b1"],
+        "thm3b_toy_skqd_d": r7["toy_skqd_d"],
         "h2_R1p4_E_fci_interval": r8["h2_arb_R1p4"]["E_fci"],
         "h8_R4p0_l1_sq": r8["chains"][-1]["l1_sq"],
         "h8_R1p4_l1_sq": [c["l1_sq"] for c in r8["chains"] if c["L"] == 8 and c["R_bohr"] == 1.4][0],
